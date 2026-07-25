@@ -14,6 +14,8 @@
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,backgrounds}
 \usepackage{amsmath,amssymb}
 \usepackage{algorithm}
 \usepackage[noend]{algpseudocode}
@@ -118,13 +120,29 @@ four persistent barriers:
         others~\cite{sinclair2007considerations}.
 \end{enumerate}
 
-The fourth barrier is, we argue, the \emph{root cause} of the first three: because
-these disciplines are not compositionally separated, each system must be rebuilt from
-scratch. Through the lens of the Society for Design and Process Science (SDPS),
-this is fundamentally a \emph{transdisciplinary integration} problem: the
-challenge is not any single discipline in isolation, but the design of the
-\emph{interfaces} that allow independently-advancing disciplines to compose into a
-coherent system~\cite{ertas2010transdisciplinary,nicolescu2002manifesto}.
+The fourth barrier is, we argue, the \emph{root cause} of the first three: each of the
+first three is a direct consequence of these disciplines being \emph{fused} rather than
+\emph{composed}.
+\begin{itemize}
+  \item \textbf{Sensor lock-in} persists because sensing is entangled with game logic:
+        when pose sensing and gameplay are written as one program, adopting a different
+        sensor (or a markerless model in place of a depth camera) forces the game itself
+        to be rewritten---so systems stay married to the sensor they launched with.
+  \item \textbf{Engine specificity} persists because input handling is entangled with the
+        engine: motion-control code hard-wired into a title cannot be reused, so every new
+        game re-implements sensing from scratch.
+  \item \textbf{One-size-fits-all difficulty} persists because control and personalization
+        are entangled with each game: with no shared boundary through which measured effort
+        can drive difficulty, adaptation must be rebuilt per game and is therefore usually
+        omitted.
+\end{itemize}
+In each case the barrier is not intrinsic to the discipline---accurate markerless pose,
+reusable input abstraction, and closed-loop difficulty all exist \emph{in isolation}---but
+to the \emph{absence of a stable interface} separating it from the others. Through the lens
+of the Society for Design and Process Science (SDPS), the problem is therefore fundamentally
+one of \emph{transdisciplinary integration}: not any single discipline, but the design of the
+\emph{interfaces} that allow independently-advancing disciplines to compose into a coherent
+system~\cite{ertas2010transdisciplinary,nicolescu2002manifesto}.
 
 \textbf{Insight and approach.} We introduce a \emph{motion seam}---a narrow, stable
 interface layer that decouples six contributing disciplines so that each can evolve
@@ -299,7 +317,21 @@ allowing their internals to be replaced or evaluated independently.
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.82\textwidth]{figures/architecture}
+  \begin{tikzpicture}[font=\footnotesize,>=Stealth,node distance=3.6mm,
+    layer/.style={draw,rounded corners,minimum width=70mm,minimum height=8.5mm,align=center,fill=black!3},
+    seam/.style={draw,thick,rounded corners,minimum width=70mm,minimum height=7.5mm,align=center,fill=cyan!12},
+    bb/.style={draw,dashed,rounded corners,minimum height=8mm,align=center,fill=black!2,inner sep=2pt}]
+    \node[layer] (l4) {\textbf{Layer 4 --- Games + HUD}\\ Phaser~3 (2D) / Three.js (3D), unmodified};
+    \node[layer,below=of l4] (l3) {\textbf{Layer 3 --- \motionbridge{}} (in game iframe)\\ synthesizes \texttt{KeyboardEvent}s from \motionmap{}};
+    \node[seam,below=of l3] (seam) {\textbf{Motion seam} --- \postmsg{} (cross-origin, JSON pose)};
+    \node[layer,below=of seam] (l2) {\textbf{Layer 2 --- \motionbus{}} (hub)\\ normalized events (edge-detect) + rep counting};
+    \node[layer,below=of l2] (l1) {\textbf{Layer 1 --- Sensing} (single-camera ownership)\\ Webcam $\to$ MediaPipe Pose};
+    \draw[<->,thick](l1)--(l2);\draw[<->,thick](l2)--(seam);\draw[<->,thick](seam)--(l3);\draw[<->,thick](l3)--(l4);
+    \node[bb,right=5mm of l1] (rppg) {rPPG HR\\\emph{(black box)}};
+    \node[bb,right=5mm of l2] (adapt){Adaptive\\difficulty\\\emph{(black box)}};
+    \draw[->,dashed](rppg.west)--(l1.east);
+    \draw[->,dashed](adapt.west)--(l2.east);
+  \end{tikzpicture}
   \caption{Layered architecture of \sys{}. The \emph{motion seam}
   (\motionbus{}$\to$\postmsg{}$\to$\motionbridge{}) is the stable interface
   that decouples the six disciplines. Sensing and Adaptation modules (dashed)
@@ -362,7 +394,21 @@ paper}~\citecompanion{}.
 % --- Sequence Diagram ---
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.82\textwidth]{figures/sequence}
+  \resizebox{\textwidth}{!}{%
+  \begin{tikzpicture}[font=\footnotesize,>=Stealth,node distance=4.5mm,
+    b/.style={draw,rounded corners,align=center,minimum height=9mm,inner sep=3pt,fill=black!3}]
+    \node[b] (cam){Camera\\frame};
+    \node[b,right=of cam] (pose){MediaPipe\\pose};
+    \node[b,right=of pose] (bus){\motionbus{}\\edge-detect\\event};
+    \node[b,right=of bus] (pm){\postmsg{}};
+    \node[b,right=of pm] (br){\motionbridge{}\\key synth};
+    \node[b,right=of br] (game){Game\\action};
+    \draw[->](cam)--(pose);\draw[->](pose)--(bus);
+    \draw[->](bus)--node[above,font=\scriptsize]{seam}(pm);
+    \draw[->](pm)--(br);\draw[->](br)--(game);
+    \node[b,below=8mm of bus] (hud){HUD +\\Coach update};
+    \draw[->](bus.south)--(hud.north);
+  \end{tikzpicture}}
   \caption{Sequence diagram: one frame from camera capture through pose
   detection, \motionbus{} edge detection, \postmsg{} transit, \motionbridge{}
   key synthesis, to game action and HUD/coach update.}
@@ -705,6 +751,18 @@ We evaluate the architecture formatively along four dimensions. Efficacy
 and user-experience studies are the scope of the companion
 paper~\citecompanion{}.
 
+\textbf{What this paper evaluates, and how it differs from prior evaluations.}
+Prior exergaming and pose-estimation work evaluates \emph{outcomes} of a finished
+system---pose/HR accuracy, exercise efficacy, and player experience---which are
+properties of a \emph{specific} sensing model or game. This paper instead evaluates
+the \emph{architecture}: whether a single decoupling seam lets heterogeneous games,
+engines, and disciplines compose and evolve independently. Our claims are thus
+\emph{engineering and design} claims---extensibility, engine-agnosticism, seam
+overhead, and design-principle satisfaction---measured directly on the artifact. They
+are orthogonal to, and a precondition for, the efficacy and accuracy studies that are
+the companion paper's~\citecompanion{} scope. We make this boundary explicit to avoid
+conflating a systems contribution with an efficacy claim.
+
 \subsection{E1: Extensibility --- Adding a New Game}
 \label{sec:eval-ext}
 
@@ -804,6 +862,33 @@ against $\approx$230~shared bridge$+$coach LOC.
 hub$\leftrightarrow$game isolation and independent load/unload.
 \textbf{DP5:} rPPG and the difficulty controller each expose a single scalar, so
 internal replacement does not affect any game.
+
+\subsection{E5: Planned User-Evaluation Workflow}
+\label{sec:eval-workflow}
+The evaluation above is technical and formative; to advance to human evidence we specify
+a mixed-methods protocol, whose results will appear in the companion study~\citecompanion{}.
+The protocol operationalizes the dimensions of a fitness experience as follows.
+\emph{Usability}: the System Usability Scale~\cite{brooke1996sus} after an unaided first
+session, plus a heuristic expert walkthrough of the onboarding$\to$calibration$\to$play
+flow, reporting task-completion rate and time-to-first-successful-move.
+\emph{Exercise engagement}: the Intrinsic Motivation Inventory~\cite{mcauley1989imi} and a
+GameFlow~\cite{sweetser2005gameflow} instrument, with behavioral proxies (session length,
+voluntary repeat sessions, drop-off point).
+\emph{Motion accuracy}: per-move precision and recall against a synchronized reference
+(a second observer's manual labels and/or an inertial sensor), stratified by move type,
+plus the idle false-trigger rate.
+\emph{Fatigue}: Borg RPE~\cite{borg1982} at phase boundaries and within-session
+performance decay (reps per minute over time), comparing perceived with estimated effort.
+\emph{Accessibility}: participation across a range of age and mobility, evaluation of a
+seated / reduced-range fallback, and conformance of the coaching overlay to WCAG contrast
+and reduced-motion guidance.
+\emph{Personalization effectiveness}: whether the age / fitness / resting-HR baseline
+yields comparable \emph{relative} intensity (\%HRR, time-in-target-zone) across participant
+strata, and adaptive-versus-fixed difficulty on time-in-zone and enjoyment.
+Studies are within-subjects where applicable, counterbalanced, pre-registered, and
+conducted under ethics approval, reporting effect sizes with confidence intervals. This
+workflow both scopes the companion empirical paper and makes the evaluation ladder---from
+artifact properties (E1--E4) to human outcomes (E5)---explicit.
 
 % =========================================================================
 \section{Discussion: Transdisciplinary Reflection}

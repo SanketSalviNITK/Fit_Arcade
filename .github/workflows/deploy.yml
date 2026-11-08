@@ -32,7 +32,8 @@ jobs:
             --exclude='.git' --exclude='.github' --exclude='node_modules' \
             --exclude='_site' --exclude='dist' --exclude='data' \
             --exclude='paper' --exclude='journal' --exclude='docs' \
-            --exclude='tools' --exclude='supabase' --exclude='tests' \
+            --exclude='tools' --exclude='supabase' --exclude='tests' --exclude='joss' \
+            --exclude='CITATION.cff' \
             --exclude='*.md' --exclude='package*.json' --exclude='vite.config.*' \
             ./ _site/
           touch _site/.nojekyll

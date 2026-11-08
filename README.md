@@ -1,37 +1,121 @@
 # FIT-ARCADE
 
+[![Tests](https://github.com/SanketSalviNITK/Fit_Arcade/actions/workflows/ci.yml/badge.svg)](https://github.com/SanketSalviNITK/Fit_Arcade/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 A browser-based, **markerless motion-controlled fitness arcade**. Your webcam turns real
-movements — jump, squat, punch, lean, push-up, arm-raise — into controls for seven neon
-arcade games. It also estimates your heart rate from the same camera (rPPG) and adapts
-each game's difficulty to your effort. **No console, no wearables — just a camera.**
+movements (jump, squat, punch, lean, push-up, arm-raise) into controls for seven arcade
+games. It also estimates your heart rate from the same camera (rPPG) and adapts each
+game's pace to your effort. **No console, no wearables, no install: just a browser and a camera.**
 
-**Privacy:** all camera and pose processing runs **in your browser** — no video is ever
-uploaded. Only anonymous, non-identifying usage metrics (with opt-out) are collected to
-support research.
+**Try it:** <https://sanketsalvinitk.github.io/Fit_Arcade/>
 
-## Run locally
+## Statement of need
+Exergames help people stay active, but research and deployment are held back by special
+hardware (depth cameras, wearables, consoles) and by games that are tightly coupled to one
+sensor. FIT-ARCADE is an open, hardware-free platform for researchers, educators and
+developers who need to:
+
+- run **motion-controlled exercise sessions** on any laptop with a webcam;
+- **add or swap games** without touching pose-estimation code. Existing keyboard games
+  become motion-controlled by declaring a key mapping (the *motion seam*);
+- study **personalization**: the platform estimates effort from rep cadence plus
+  camera-based heart rate and adapts difficulty in a closed loop;
+- **collect multimodal data** (pose, posture, heart-rate estimate, effort, game events) with
+  an opt-in research logger.
+
+## Features
+- 7 games (6 × Phaser 3, 1 × Three.js) driven by 20 detected motions
+- Guided full-body calibration and an animated pose coach
+- Workout circuit (warm-up → HIIT → cool-down) with a configurable duration and a
+  rhythmic or random pacing mode
+- Camera heart rate (rPPG) with a pluggable extractor (green / POS / CHROM) and motion gating
+- Effort model and adaptive difficulty personalized by age, resting HR and fitness level
+- MET-based calorie estimate; optional height/weight → BMI
+- Opt-in research data logger and a zero-dependency collector (`tools/collector.mjs`)
+
+## Privacy
+All camera and pose processing runs **in your browser**. No video or images are uploaded.
+Profile and progress are stored in your browser's `localStorage`. The research logger is
+**off by default**: when enabled, it sends derived signals (not video) only to a collector
+endpoint that you run yourself (see [docs/research-logging.md](docs/research-logging.md)).
+
+## Install and run
+Requires [Node.js](https://nodejs.org/) ≥ 22 and a modern browser (Chrome, Edge or Firefox).
+
 ```bash
+git clone https://github.com/SanketSalviNITK/Fit_Arcade.git
+cd Fit_Arcade
 npm install
-npm run dev        # Vite dev server
+npm run dev        # Vite dev server → open the printed URL
 ```
-Open the printed URL. The webcam requires **HTTPS or `localhost`** (a browser security rule).
+The webcam requires **HTTPS or `localhost`** (a browser security rule). Stand far enough
+from the camera that your full body is visible.
 
-## Deploy
-Static site → **GitHub Pages** via `.github/workflows/deploy.yml` (auto-deploys on push to
-`main`). Any static host with HTTPS also works.
+## Tests
+```bash
+npm test
+```
+The unit tests use Node's built-in test runner and need no camera. They cover pose→event edge
+detection and rep counting (`MotionBus`), pose→keyboard translation and message validation
+(`MotionBridge`), heart-rate recovery and motion gating on synthetic signals for all three
+rPPG extractors, the effort model, and the personalization and adaptive-difficulty logic.
+CI runs them on every push.
 
-## Tech
-Vanilla JS + Vite · MediaPipe Pose · Phaser 3 · Three.js · Web Audio (synthesized) · localStorage.
-Core design is the **"motion seam"** that decouples pose sensing from the games (see `docs/`).
+## Usage examples
+**Add your own game:** declare a motion→key map and include the bridge. Your game code
+stays unchanged:
+```html
+<script>
+  window.MOTION_MAP = {
+    jump:  { type: 'tap',  code: 'Space',     keyCode: 32 },
+    squat: { type: 'hold', code: 'ArrowDown', keyCode: 40, state: 'isSquatting' }
+  };
+</script>
+<script src="js/motion-bridge.js"></script>
+```
+Full guide: [docs/adding-a-game.md](docs/adding-a-game.md).
 
-## Structure
+**Drive a game without a camera** (from the hub's browser console):
+```js
+launchMVP('phaser-rooftop-demo.html');
+motionBus.debugFire('jump');
+motionBus.debugFire('squat', 800);   // hold for 800 ms
+```
+
+**Compare rPPG extractors:** `rppgEstimator.setMethod('pos')` (or `'chrom'`, `'green'`).
+
+**Record research data:** see [docs/research-logging.md](docs/research-logging.md).
+
+## Architecture
+```
+webcam → PoseDetector (MediaPipe) → MotionBus ──postMessage──► MotionBridge (game iframe) → KeyboardEvent → game
+                        │                  ◄──── score / game-over ────
+                        ├→ RppgEstimator → EffortEstimator → DifficultyController ──control──► game pace
+                        └→ DataLogger (opt-in)
+```
+
 | Path | What |
 |---|---|
-| `index.html` | the hub / shell |
+| `index.html` | hub: onboarding, calibration, HUD, circuit runner |
 | `phaser-*.html`, `three-*.html` | the games (loaded in iframes) |
-| `js/` | pose detector, motion bus/bridge, rPPG, effort, difficulty, coach, audio |
-| `css/`, `3d_assets/` | styles + 3D models + game sprites |
-| `docs/`, `paper/`, `journal/` | research + design docs (not deployed) |
+| `js/pose-detector.js` | MediaPipe Pose wrapper + posture classifier |
+| `js/motion-bus.js`, `js/motion-bridge.js` | the motion seam (hub side / game side) |
+| `js/rppg.js`, `js/effort.js`, `js/personalize.js` | heart rate, effort, adaptive difficulty |
+| `js/data-logger.js`, `tools/collector.mjs` | opt-in research logging |
+| `tests/` | unit tests |
+| `docs/` | guides and research specs |
+
+## Deploy
+The site is static and deploys to **GitHub Pages** via `.github/workflows/deploy.yml` on
+every push to `main`. Any static host with HTTPS also works.
+
+## Contributing and support
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report bugs and ask questions via
+[GitHub issues](https://github.com/SanketSalviNITK/Fit_Arcade/issues).
+
+## Citing
+If you use FIT-ARCADE in research, please cite it. The metadata is in [CITATION.cff](CITATION.cff).
 
 ## License
-_TODO — choose a license before public launch._
+[MIT](LICENSE) © 2026 Sanket Salvi

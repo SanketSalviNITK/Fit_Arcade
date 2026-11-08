@@ -116,15 +116,26 @@ They also provide automatic pose labels for planned research on WiFi-based pose 
 
 # AI usage disclosure
 
-<!-- TODO (author): review and edit this section so that it is accurate. JOSS may desk-reject
-     incomplete or inaccurate disclosures. -->
-Generative AI tools (Anthropic Claude models, used through Claude Code) were used to help
-write substantial parts of the source code, the unit tests, the documentation and drafts
-of this paper. The author defined the requirements and design decisions, reviewed every
-change, and verified behaviour through automated tests and through repeated manual play
-with a webcam across all seven games. The latency measurements reported in
-@salvi2026sdps were collected and checked by the author. The author takes full
-responsibility for the correctness of the software and of this paper.
+Generative AI was used extensively. Most of the source code, the unit tests, the
+documentation and the first draft of this paper were written by Anthropic Claude models
+through the Claude Code agent, working under the author's direction. One model acted as
+an orchestrator: it planned each change and handed well-defined implementation and
+code-search tasks to smaller subagent models.
+
+The author set the research goals and requirements and made the design decisions. These
+included keeping games unmodified behind the motion seam, making calibration the first
+step of every workout circuit, offering rhythmic and random pacing modes, asking for
+height and weight as optional inputs instead of inferring them from the camera, and
+shipping a green-channel rPPG default. The author play-tested every game with a webcam
+and reported defects, such as postures that were not detected in two games and music
+that kept playing during rest breaks. Each defect was fixed and re-tested. The author
+reviewed and approved the changes and this paper.
+
+Correctness was checked in four ways: unit tests that run in continuous integration on
+every push; checks of the running application in a browser after interface changes;
+deterministic code searches before removing files, which caught one wrong deletion
+proposed by an AI code audit; and the author's manual play-testing. The author takes
+full responsibility for the software and for this paper.
 
 # Acknowledgements
 

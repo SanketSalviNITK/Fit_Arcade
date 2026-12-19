@@ -28,12 +28,26 @@ const GAME_MUSIC = {
 };
 const DEFAULT_MUSIC = GAME_MUSIC['games/rooftop-runner.html'];
 
-// Motion event -> SFX name (see RetroAudio.playSfx).
+// Motion event -> SFX name (see RetroAudio.playSfx). Covers all 20 MotionBus events.
 const EVENT_SFX = {
     jump: 'jump',
     squat: 'duck',
     punchLeft: 'punch',
     punchRight: 'punch',
+    crossPunchLeft: 'punch',
+    crossPunchRight: 'punch',
+    uppercutLeft: 'power',
+    uppercutRight: 'power',
+    kickLeft: 'thud',
+    kickRight: 'thud',
+    guard: 'power',
+    wideStance: 'duck',
+    highKneeLeft: 'jump',
+    highKneeRight: 'jump',
+    leanLeft: 'duck',
+    leanRight: 'duck',
+    curlingLeft: 'power',
+    curlingRight: 'power',
     armsOverhead: 'power',
     pushup: 'thud'
 };
@@ -61,13 +75,16 @@ const GameAudio = {
             audio.playSfx(name);
         });
 
-        // Collect blip when the game's score climbs (throttled so distance-score
-        // games don't buzz continuously).
+        // Collect blip on meaningful score jumps (orbs, KOs, smashes — ignores +1 survival ticks)
+        // and hit SFX when score drops from taking damage.
         motionBus.on('game:score', (score) => {
             if (!this._active || typeof score !== 'number') return;
-            if (score > this._lastScore) {
-                const now = (performance && performance.now) ? performance.now() : Date.now();
-                if (now - this._lastCollect > 220) { audio.playCollect(); this._lastCollect = now; }
+            const delta = score - this._lastScore;
+            const now = (performance && performance.now) ? performance.now() : Date.now();
+            if (delta >= 25) {
+                if (now - this._lastCollect > 180) { audio.playCollect(); this._lastCollect = now; }
+            } else if (delta < 0) {
+                if (typeof audio.playHit === 'function') audio.playHit();
             }
             this._lastScore = score;
         });

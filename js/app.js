@@ -466,6 +466,25 @@ class AppController {
             ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
         }
 
+        if (typeof HeroSprites !== 'undefined') {
+            const STATE_ANIM = {
+                SQUAT_TEST: 'squat', JUMP_TEST: 'jump',
+                HIGHKNEE_LEFT_TEST: 'highKneeLeft', HIGHKNEE_RIGHT_TEST: 'highKneeRight',
+                KICK_LEFT_TEST: 'kickLeft', KICK_RIGHT_TEST: 'kickRight',
+                LEAN_LEFT_TEST: 'leanLeft', LEAN_RIGHT_TEST: 'leanRight',
+                PUNCH_LEFT_TEST: 'punchLeft', PUNCH_RIGHT_TEST: 'punchRight',
+                CROSSPUNCH_LEFT_TEST: 'crossPunchLeft', CROSSPUNCH_RIGHT_TEST: 'crossPunchRight',
+                GUARD_TEST: 'guard', UPPERCUT_LEFT_TEST: 'uppercutLeft', UPPERCUT_RIGHT_TEST: 'uppercutRight',
+                CURL_LEFT_TEST: 'curlingLeft', CURL_RIGHT_TEST: 'curlingRight',
+                WIDESTANCE_TEST: 'wideStance', ARMS_OVERHEAD_TEST: 'armsOverhead',
+                PUSHUP_TEST: 'pushup', COMPLETE: 'victory'
+            };
+            const anim = STATE_ANIM[this.calibrationState] || 'idle';
+            const phase = (Date.now() % 1100) / 1100;
+            const size = Math.min(width, height) * 0.96;
+            HeroSprites.drawToCanvas(ctx, anim, phase, Math.round((width - size) / 2), Math.round((height - size) / 2), size);
+        }
+
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
 
@@ -477,13 +496,9 @@ class AppController {
             ctx.lineWidth = 5;
             ctx.strokeRect(2, 2, width - 4, height - 4);
             ctx.fillStyle = '#39ff14';
-            ctx.font = 'bold 14px monospace';
-            ctx.fillText('POSE DETECTED!', width / 2, height / 2);
-        } else if (this.calibrationState === 'COMPLETE') {
-            ctx.fillStyle = '#39ff14';
-            ctx.font = 'bold 13px monospace';
-            ctx.fillText('CALIBRATED', width / 2, height / 2);
-        } else {
+            ctx.font = 'bold 12px monospace';
+            ctx.fillText('POSE DETECTED!', width / 2, height - 14);
+        } else if (typeof HeroSprites === 'undefined') {
             const step = CALIBRATION_STEPS[this.calibrationState];
             ctx.fillStyle = 'rgba(0, 240, 255, 0.8)';
             ctx.font = '12px monospace';

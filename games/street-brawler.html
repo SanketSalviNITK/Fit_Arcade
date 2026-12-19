@@ -2,11 +2,15 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Cyberpunk Punching Brawler</title>
+    <title>Cyberpunk Street Brawler</title>
     <script src="https://cdn.jsdelivr.net/npm/phaser@3.55.2/dist/phaser.min.js"></script>
     <style>
-        body { overflow: hidden; margin: 0; padding: 0; width: 100%; height: 100%; 
+        body {
+            overflow: hidden;
             margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
             background-color: #111;
             color: white;
             font-family: 'Courier New', Courier, monospace;
@@ -15,7 +19,7 @@
             align-items: center;
         }
         canvas {
-            image-rendering: pixelated; 
+            image-rendering: pixelated;
             box-shadow: 0 0 40px rgba(0, 255, 255, 0.4);
             border: 4px solid #fff;
             margin-top: 20px;
@@ -26,17 +30,25 @@
     </style>
     <link rel="stylesheet" href="../css/game-frame.css">
     <script>
+        // 5-action combat motion map: Jabs, Uppercuts, Kicks, Guard Shield, and Squat.
         window.MOTION_MAP = {
-            uppercutLeft:  { type: 'tap',  code: 'ArrowLeft',  keyCode: 37, key: 'ArrowLeft' },
-            uppercutRight: { type: 'tap',  code: 'ArrowRight', keyCode: 39, key: 'ArrowRight' },
-            guard:         { type: 'hold', code: 'ArrowDown',  keyCode: 40, key: 'ArrowDown', state: 'isGuarding' }
+            punchLeft:       { type: 'tap',  code: 'ArrowLeft',  keyCode: 37, key: 'ArrowLeft' },
+            punchRight:      { type: 'tap',  code: 'ArrowRight', keyCode: 39, key: 'ArrowRight' },
+            crossPunchLeft:  { type: 'tap',  code: 'ArrowLeft',  keyCode: 37, key: 'ArrowLeft' },
+            crossPunchRight: { type: 'tap',  code: 'ArrowRight', keyCode: 39, key: 'ArrowRight' },
+            uppercutLeft:    { type: 'tap',  code: 'KeyQ',       keyCode: 81, key: 'q' },
+            uppercutRight:   { type: 'tap',  code: 'KeyE',       keyCode: 69, key: 'e' },
+            kickLeft:        { type: 'tap',  code: 'KeyA',       keyCode: 65, key: 'a' },
+            kickRight:       { type: 'tap',  code: 'KeyD',       keyCode: 68, key: 'd' },
+            guard:           { type: 'hold', code: 'KeyG',       keyCode: 71, key: 'g', state: 'isGuarding' },
+            squat:           { type: 'hold', code: 'ArrowDown',  keyCode: 40, key: 'ArrowDown', state: 'isSquatting' }
         };
     </script>
     <script src="../js/motion-bridge.js"></script>
     <script src="../js/coach.js"></script>
+    <script src="../js/hero-sprites.js"></script>
 </head>
 <body>
-    
     <script>
         class PlayScene extends Phaser.Scene {
             constructor() {
@@ -44,142 +56,210 @@
             }
 
             preload() {
+                HeroSprites.preloadPhaser(this, '../assets/sprites/hero/');
+
                 this.load.image('bg', '../assets/sprites/brawler/street_bg.png');
-                this.load.image('drone', '../assets/sprites/shared/hover_drone.png');
-                this.load.spritesheet('hero_sheet', '../assets/sprites/brawler/hero_punch_sheet.png', { frameWidth: 128, frameHeight: 128 });
+                this.load.spritesheet('hover_drone_anim', '../assets/sprites/shared/hover_drone_anim.png', { frameWidth: 150, frameHeight: 118 });
                 this.load.spritesheet('thug_run_sheet', '../assets/sprites/brawler/thug_run_sheet.png', { frameWidth: 128, frameHeight: 128 });
                 this.load.spritesheet('thug_punch_sheet', '../assets/sprites/brawler/thug_punch_sheet.png', { frameWidth: 128, frameHeight: 128 });
-                
-                // Spark texture for hits
-                let graphics = this.make.graphics({x: 0, y: 0, add: false});
+                this.load.spritesheet('armored_run_sheet', '../assets/sprites/brawler/armored_run_sheet.png', { frameWidth: 128, frameHeight: 128 });
+                this.load.spritesheet('armored_punch_sheet', '../assets/sprites/brawler/armored_punch_sheet.png', { frameWidth: 128, frameHeight: 128 });
+                this.load.spritesheet('crawler_drone_anim', '../assets/sprites/brawler/crawler_drone_anim.png', { frameWidth: 96, frameHeight: 64 });
+
+                const graphics = this.make.graphics({ x: 0, y: 0, add: false });
                 graphics.fillStyle(0xffffff, 1);
                 graphics.fillCircle(4, 4, 4);
                 graphics.generateTexture('spark', 8, 8);
+
+                graphics.clear();
+                graphics.fillStyle(0x00f0ff, 0.35);
+                graphics.fillRect(0, 0, 2, 10);
+                graphics.generateTexture('alley_rain', 2, 10);
             }
 
             create() {
                 this.gameOver = false;
                 this.score = 0;
+                this.combo = 0;
                 this.invulnerable = false;
                 this.enemySpeed = 175;
+                this.baseSpawnDelay = 2000;
+                this.isGuarding = false;
+                this.isSquatting = false;
+                this.isAttacking = false;
 
                 // --- ENVIRONMENT ---
-                // Dim the busy neon street so the fighters (full brightness) pop against it.
-                this.add.image(400, 300, 'bg').setTint(0x6e6e6e);
+                this.add.image(400, 300, 'bg').setTint(0x6c6c82);
 
-                // Strike Zones (Visual indicators)
-                this.leftZone = this.add.rectangle(200, 500, 100, 200, 0x00ffff, 0.2);
-                this.leftZone.setStrokeStyle(2, 0x00ffff);
-                
-                this.rightZone = this.add.rectangle(600, 500, 100, 200, 0xff00ff, 0.2);
-                this.rightZone.setStrokeStyle(2, 0xff00ff);
+                // Subtle neon alley rain
+                this.add.particles('alley_rain').createEmitter({
+                    x: { min: 0, max: 800 }, y: -10,
+                    lifespan: 1400, speedY: { min: 320, max: 480 }, speedX: { min: -40, max: -20 },
+                    scale: { start: 0.9, end: 0.4 }, quantity: 2, blendMode: 'ADD'
+                });
 
-                // --- ANIMATIONS ---
-                this.anims.create({ key: 'hero_idle', frames: [{ key: 'hero_sheet', frame: 0 }], frameRate: 1 });
-                this.anims.create({ key: 'hero_punch', frames: this.anims.generateFrameNumbers('hero_sheet', { start: 1, end: 3 }), frameRate: 15, repeat: 0 });
+                // Strike Zones
+                this.leftZone = this.add.rectangle(210, 495, 118, 200, 0x00f0ff, 0.14);
+                this.leftZone.setStrokeStyle(2, 0x00f0ff);
+
+                this.rightZone = this.add.rectangle(590, 495, 118, 200, 0xff007f, 0.14);
+                this.rightZone.setStrokeStyle(2, 0xff007f);
+
+                // --- REGISTER 16-BIT HERO & ENEMY ANIMATIONS ---
+                HeroSprites.registerPhaserAnims(this, [
+                    'idle', 'jab', 'cross_punch', 'uppercut', 'kick', 'guard', 'squat', 'hurt', 'victory'
+                ], { prefix: 'hero_' });
+
                 this.anims.create({ key: 'thug_run', frames: this.anims.generateFrameNumbers('thug_run_sheet', { start: 0, end: 3 }), frameRate: 10, repeat: -1 });
                 this.anims.create({ key: 'thug_punch', frames: this.anims.generateFrameNumbers('thug_punch_sheet', { start: 0, end: 3 }), frameRate: 12, repeat: 0 });
+                this.anims.create({ key: 'armored_run', frames: this.anims.generateFrameNumbers('armored_run_sheet', { start: 0, end: 3 }), frameRate: 9, repeat: -1 });
+                this.anims.create({ key: 'armored_punch', frames: this.anims.generateFrameNumbers('armored_punch_sheet', { start: 0, end: 3 }), frameRate: 12, repeat: 0 });
+                this.anims.create({ key: 'crawler_walk', frames: this.anims.generateFrameNumbers('crawler_drone_anim', { start: 0, end: 3 }), frameRate: 12, repeat: -1 });
+                this.anims.create({ key: 'hover_drone_fly', frames: this.anims.generateFrameNumbers('hover_drone_anim', { start: 0, end: 3 }), frameRate: 12, repeat: -1 });
 
-                // --- DRONES (Inactive Initially) ---
+                // --- DRONES (Activate after 6 KOs) ---
                 this.dronesActive = false;
                 this.brawlersKnocked = 0;
 
-                // Create drones off-screen (top)
-                this.leftDrone = this.add.image(80, -100, 'drone').setScale(0.6).setFlipX(true);
-                this.rightDrone = this.add.image(720, -100, 'drone').setScale(0.6);
+                this.leftDrone = this.add.sprite(84, -100, 'hover_drone_anim').setScale(0.62).setFlipX(true).setDepth(6);
+                this.rightDrone = this.add.sprite(716, -100, 'hover_drone_anim').setScale(0.62).setDepth(6);
+                this.leftDrone.anims.play('hover_drone_fly');
+                this.rightDrone.anims.play('hover_drone_fly');
 
-                // Laser Beams (Hidden initially)
-                // Depth is set to 4 (Player is 5) so the laser renders BEHIND the player.
-                // This makes it look like the laser is striking the side of the player's head/shoulders!
-                this.leftLaser = this.add.rectangle(240, 435, 320, 10, 0xff0000).setAlpha(0).setDepth(4);
-                this.rightLaser = this.add.rectangle(560, 435, 320, 10, 0xff0000).setAlpha(0).setDepth(4);
+                this.leftLaser = this.add.rectangle(240, 435, 320, 10, 0xff0044).setAlpha(0).setDepth(4);
+                this.rightLaser = this.add.rectangle(560, 435, 320, 10, 0xff0044).setAlpha(0).setDepth(4);
 
-
-                // --- PLAYER (2D Side-Scrolling) ---
-                this.player = this.physics.add.sprite(400, 500, 'hero_sheet').setScale(1.5); // Added physics body
+                // --- PLAYER (16-bit Nova) ---
+                this.player = this.physics.add.sprite(400, 492, 'nova_hero').setScale(1.55);
                 this.player.setDepth(5);
                 this.player.anims.play('hero_idle');
-                this.isDucking = false;
-                
-                // Return to idle after punching
+
+                // Translucent cyan energy barrier shown when holding Guard
+                this.guardShield = this.add.ellipse(400, 488, 128, 152, 0x00f0ff, 0.22).setDepth(7).setVisible(false);
+                this.guardShield.setStrokeStyle(3, 0x00f0ff, 0.9);
+
                 this.player.on('animationcomplete', (anim) => {
-                    if (anim.key === 'hero_punch') this.player.anims.play('hero_idle');
+                    if (['hero_jab', 'hero_cross_punch', 'hero_uppercut', 'hero_kick', 'hero_hurt'].includes(anim.key)) {
+                        this.isAttacking = false;
+                        this.updateStanceAnim();
+                    }
                 });
 
                 // --- ENEMIES ---
                 this.enemies = this.physics.add.group();
 
-                // Spawn Timer
                 this.spawnTimer = this.time.addEvent({
-                    delay: 2000,
+                    delay: this.baseSpawnDelay,
                     callback: this.spawnEnemy,
                     callbackScope: this,
                     loop: true
                 });
 
                 // --- UI ---
-                this.scoreText = this.add.text(16, 16, 'Score: 0', { fontSize: '32px', fill: '#00ffff', fontStyle: 'bold' });
+                this.scoreText = this.add.text(16, 16, 'SCORE: 0', {
+                    fontSize: '26px', fill: '#00f0ff', fontStyle: 'bold', stroke: '#090611', strokeThickness: 4
+                }).setDepth(20);
+                this.comboText = this.add.text(16, 48, '', {
+                    fontSize: '20px', fill: '#ffea00', fontStyle: 'bold', stroke: '#090611', strokeThickness: 4
+                }).setDepth(20);
+                this.add.text(400, 582, 'JAB: ←/→  ·  UPPERCUT: Q/E  ·  KICK: A/D  ·  GUARD: G  ·  SQUAT: ↓', {
+                    fontSize: '12px', fill: '#b8b2d0', backgroundColor: 'rgba(9,6,17,0.72)', padding: { x: 8, y: 3 }
+                }).setOrigin(0.5).setDepth(20);
 
                 // --- INPUT ---
-                this.cursors = this.input.keyboard.createCursorKeys();
-                // Report score to the FIT-ARCADE hub HUD.
-                this.time.addEvent({ delay: 250, loop: true, callback: () => { if (window.MotionBridge) window.MotionBridge.reportScore(this.score || 0); } });
-                this.input.keyboard.on('keydown-LEFT', () => this.punch('left'));
-                this.input.keyboard.on('keydown-RIGHT', () => this.punch('right'));
-                
-                this.input.keyboard.on('keydown-DOWN', () => {
-                    if (!this.gameOver && !this.isDucking) {
-                        this.isDucking = true;
-                        this.player.setScale(1.5, 0.9); // Squish down to simulate ducking
-                        this.player.y = 538; // Move down so feet stay planted
-                    }
+                this.time.addEvent({
+                    delay: 250,
+                    loop: true,
+                    callback: () => { if (window.MotionBridge) window.MotionBridge.reportScore(this.score || 0); }
                 });
-                
+
+                this.input.keyboard.on('keydown-LEFT',  () => this.attack('left',  'jab'));
+                this.input.keyboard.on('keydown-RIGHT', () => this.attack('right', 'jab'));
+                this.input.keyboard.on('keydown-Q', () => this.attack('left',  'uppercut'));
+                this.input.keyboard.on('keydown-E', () => this.attack('right', 'uppercut'));
+                this.input.keyboard.on('keydown-A', () => this.attack('left',  'kick'));
+                this.input.keyboard.on('keydown-D', () => this.attack('right', 'kick'));
+
+                this.input.keyboard.on('keydown-G', () => {
+                    if (this.gameOver) return;
+                    this.isGuarding = true;
+                    this.updateStanceAnim();
+                });
+                this.input.keyboard.on('keyup-G', () => {
+                    this.isGuarding = false;
+                    this.updateStanceAnim();
+                });
+
+                this.input.keyboard.on('keydown-DOWN', () => {
+                    if (this.gameOver) return;
+                    this.isSquatting = true;
+                    this.updateStanceAnim();
+                });
                 this.input.keyboard.on('keyup-DOWN', () => {
-                    if (!this.gameOver && this.isDucking) {
-                        this.isDucking = false;
-                        this.player.setScale(1.5, 1.5);
-                        this.player.y = 500;
-                    }
+                    this.isSquatting = false;
+                    this.updateStanceAnim();
                 });
 
                 // --- VFX ---
                 this.sparkEmitter = this.add.particles('spark').createEmitter({
                     x: 0, y: 0,
-                    speed: { min: -300, max: 300 },
+                    speed: { min: -320, max: 320 },
                     angle: { min: 0, max: 360 },
-                    scale: { start: 1, end: 0 },
+                    scale: { start: 1.1, end: 0 },
                     blendMode: 'ADD',
-                    lifespan: 300,
-                    tint: [0x00ffff, 0xff00ff, 0xffffff],
+                    lifespan: 320,
+                    tint: [0x00f0ff, 0xff007f, 0xffea00, 0xffffff],
                     gravityY: 800,
                     on: false
                 });
             }
 
+            updateStanceAnim() {
+                this.guardShield.setVisible(this.isGuarding && !this.isAttacking);
+                if (this.isAttacking) return;
+                if (this.isGuarding) {
+                    if (this.player.anims.currentAnim?.key !== 'hero_guard') this.player.anims.play('hero_guard');
+                } else if (this.isSquatting) {
+                    if (this.player.anims.currentAnim?.key !== 'hero_squat') this.player.anims.play('hero_squat');
+                } else {
+                    if (this.player.anims.currentAnim?.key !== 'hero_idle') this.player.anims.play('hero_idle');
+                }
+            }
+
+            floatingText(x, y, msg, color) {
+                const t = this.add.text(x, y, msg, {
+                    fontSize: '18px', fill: color || '#ffffff', fontStyle: 'bold', stroke: '#090611', strokeThickness: 4
+                }).setOrigin(0.5).setDepth(25);
+                this.tweens.add({
+                    targets: t, y: y - 55, alpha: 0, duration: 700, ease: 'Cubic.easeOut',
+                    onComplete: () => t.destroy()
+                });
+            }
+
+            addScore(basePts, x, y, label, color) {
+                this.combo++;
+                const mult = Math.min(4, 1 + Math.floor(this.combo / 4));
+                const pts = basePts * mult;
+                this.score += pts;
+                this.scoreText.setText('SCORE: ' + this.score);
+                this.comboText.setText(this.combo >= 2 ? `COMBO ${this.combo}  (x${mult})` : '');
+                this.floatingText(x, y, label ? `${label} +${pts}` : `+${pts}`, color);
+            }
+
             activateDrones() {
                 this.dronesActive = true;
-                
-                // Fly in slowly from top
                 this.tweens.add({
                     targets: [this.leftDrone, this.rightDrone],
-                    y: 430, // Brought slightly down
-                    duration: 5000, // 5 seconds to slowly float in
+                    y: 430,
+                    duration: 3200,
                     ease: 'Sine.easeInOut',
                     onComplete: () => {
-                        // Start hover effect
                         this.tweens.add({
                             targets: [this.leftDrone, this.rightDrone],
-                            y: 440,
-                            duration: 1500,
-                            yoyo: true,
-                            repeat: -1,
-                            ease: 'Sine.easeInOut'
+                            y: 440, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut'
                         });
-
-                        // Start Firing Timer
                         this.droneTimer = this.time.addEvent({
-                            delay: 5000,
+                            delay: 5200,
                             callback: this.droneWarning,
                             callbackScope: this,
                             loop: true
@@ -190,17 +270,14 @@
 
             droneWarning() {
                 if (this.gameOver) return;
-                if (window.Coach) window.Coach.cue('DUCK!', 'Squat'); // laser charging → squat to dodge
+                if (window.Coach) window.Coach.cue('GUARD OR SQUAT!', 'Guard or squat');
 
-                // Flash drones white to warn player
                 this.leftDrone.setTintFill(0xffffff);
                 this.rightDrone.setTintFill(0xffffff);
-
-                // Create a charging spark effect
                 this.sparkEmitter.explode(20, this.leftDrone.x + 40, this.leftDrone.y);
                 this.sparkEmitter.explode(20, this.rightDrone.x - 40, this.rightDrone.y);
 
-                this.time.delayedCall(800, this.fireLasers, [], this);
+                this.time.delayedCall(900, this.fireLasers, [], this);
             }
 
             fireLasers() {
@@ -208,157 +285,235 @@
 
                 this.leftDrone.clearTint();
                 this.rightDrone.clearTint();
-                
-                this.cameras.main.shake(200, 0.015);
+                this.cameras.main.shake(180, 0.014);
 
-                // Show lasers
-                this.leftLaser.setAlpha(1);
-                this.rightLaser.setAlpha(1);
-                this.leftLaser.y = this.leftDrone.y;
-                this.rightLaser.y = this.rightDrone.y;
+                this.leftLaser.setAlpha(1).setY(this.leftDrone.y);
+                this.rightLaser.setAlpha(1).setY(this.rightDrone.y);
 
-                // Fade out lasers
                 this.tweens.add({
                     targets: [this.leftLaser, this.rightLaser],
-                    alpha: 0,
-                    duration: 300,
-                    ease: 'Power2'
+                    alpha: 0, duration: 300, ease: 'Power2'
                 });
 
-                // Check if player dodged
-                if (!this.isDucking) {
-                    this.takeDamage();
+                if (this.isGuarding) {
+                    this.sparkEmitter.explode(28, this.player.x, this.player.y - 16);
+                    this.addScore(75, this.player.x, this.player.y - 70, 'SHIELD BLOCK!', '#00f0ff');
+                } else if (this.isSquatting) {
+                    this.addScore(50, this.player.x, this.player.y - 70, 'DUCK DODGE!', '#39ff14');
                 } else {
-                    this.score += 50;
-                    this.scoreText.setText('Score: ' + this.score);
+                    this.takeDamage();
                 }
             }
 
             spawnEnemy() {
                 if (this.gameOver) return;
 
-                // Random side
-                let side = (Math.random() > 0.5) ? 'left' : 'right';
-                
-                let startX = (side === 'left') ? -50 : 850;
-                let velocityX = ((side === 'left') ? this.enemySpeed : -this.enemySpeed) * (window.MOTION_DIFFICULTY || 1);
-                
-                let enemy = this.enemies.create(startX, 500, 'thug_run_sheet').setScale(1.5); // Match player Y (street level)
-                
-                // If the thug sprite naturally generated facing right:
-                // side === 'right' means he spawns on the right and moves left, so he needs to be flipped!
-                if (side === 'right') enemy.setFlipX(true); 
-                
-                enemy.side = side;
-                enemy.setVelocityX(velocityX);
-                enemy.anims.play('thug_run', true);
-                enemy.body.allowGravity = false;
-                
-                // Increase difficulty
-                this.spawnTimer.delay = Math.max(1300, this.spawnTimer.delay - 25); // keep >=1.3s between thugs
-                this.enemySpeed = Math.min(230, this.enemySpeed + 2);
-            }
+                const side = Math.random() > 0.5 ? 'left' : 'right';
+                const startX = side === 'left' ? -50 : 850;
+                const D = window.MOTION_DIFFICULTY || 1;
 
-            punch(side) {
-                if (this.gameOver) {
-                    return;
+                const roll = Math.random();
+                let kind = 'thug';
+                if (this.brawlersKnocked >= 2 && roll > 0.68) kind = 'crawler';
+                else if (this.brawlersKnocked >= 1 && roll > 0.42) kind = 'armored';
+
+                let enemy;
+                if (kind === 'crawler') {
+                    enemy = this.enemies.create(startX, 540, 'crawler_drone_anim').setScale(1.0);
+                    enemy.anims.play('crawler_walk', true);
+                    enemy.baseSpeed = this.enemySpeed * 1.05;
+                    // Crawler hull naturally faces left; flip when approaching from left
+                    if (side === 'left') enemy.setFlipX(true);
+                } else if (kind === 'armored') {
+                    enemy = this.enemies.create(startX, 496, 'armored_run_sheet').setScale(1.62);
+                    enemy.anims.play('armored_run', true);
+                    enemy.baseSpeed = this.enemySpeed * 0.85;
+                    if (side === 'right') enemy.setFlipX(true);
+                } else {
+                    enemy = this.enemies.create(startX, 498, 'thug_run_sheet').setScale(1.5);
+                    enemy.anims.play('thug_run', true);
+                    enemy.baseSpeed = this.enemySpeed;
+                    if (side === 'right') enemy.setFlipX(true);
                 }
 
-                let targetX = (side === 'left') ? 200 : 600;
-                let zone = (side === 'left') ? this.leftZone : this.rightZone;
+                enemy.side = side;
+                enemy.kind = kind;
+                enemy.hp = kind === 'armored' ? 2 : 1;
+                enemy.body.allowGravity = false;
+                enemy.setVelocityX((side === 'left' ? enemy.baseSpeed : -enemy.baseSpeed) * D);
 
-                // Face punch direction (hero naturally faces right)
+                const tagCfg = kind === 'armored'
+                    ? { txt: 'UPPERCUT', col: '#ffea00' }
+                    : kind === 'crawler'
+                        ? { txt: 'KICK', col: '#ff007f' }
+                        : { txt: 'JAB', col: '#00f0ff' };
+                enemy.tag = this.add.text(enemy.x, enemy.y - (kind === 'crawler' ? 42 : 84), tagCfg.txt, {
+                    fontSize: '12px', fill: tagCfg.col, fontStyle: 'bold', stroke: '#090611', strokeThickness: 3
+                }).setOrigin(0.5).setDepth(15);
+
+                this.baseSpawnDelay = Math.max(1300, this.baseSpawnDelay - 22);
+                this.enemySpeed = Math.min(235, this.enemySpeed + 2);
+            }
+
+            destroyEnemy(enemy) {
+                if (enemy.tag) { enemy.tag.destroy(); enemy.tag = null; }
+                enemy.destroy();
+            }
+
+            attack(side, moveType) {
+                if (this.gameOver) return;
+
+                const targetX = side === 'left' ? 210 : 590;
+                const zone = side === 'left' ? this.leftZone : this.rightZone;
+
                 this.player.setFlipX(side === 'left');
+                this.isAttacking = true;
+                this.guardShield.setVisible(false);
 
-                // Animate Player Punch
-                this.player.anims.play('hero_punch');
+                const animKey = moveType === 'uppercut'
+                    ? 'hero_uppercut'
+                    : moveType === 'kick'
+                        ? 'hero_kick'
+                        : (Math.random() > 0.5 ? 'hero_jab' : 'hero_cross_punch');
+                this.player.anims.play(animKey, true);
 
-                // Flash Zone
-                zone.fillAlpha = 0.6;
-                this.time.delayedCall(100, () => { zone.fillAlpha = 0.2; });
+                const zoneColor = moveType === 'uppercut' ? 0xffea00 : moveType === 'kick' ? 0xff007f : 0x00f0ff;
+                zone.setFillStyle(zoneColor, 0.52);
+                this.time.delayedCall(120, () => {
+                    zone.setFillStyle(side === 'left' ? 0x00f0ff : 0xff007f, 0.14);
+                });
 
-                // Hit Detection
-                let hitSomething = false;
-                this.enemies.getChildren().forEach(enemy => {
-                    // Check if enemy is within the strike zone X bounds
-                    let dist = Math.abs(enemy.x - targetX);
-                    if (dist < 60 && enemy.side === side && enemy.active) {
-                        // HIT!
-                        this.sparkEmitter.explode(20, enemy.x, enemy.y);
-                        this.cameras.main.shake(100, 0.01);
-                        
-                        enemy.destroy();
-                        
-                        this.score += 100;
-                        this.scoreText.setText('Score: ' + this.score);
-                        hitSomething = true;
-                        
-                        this.brawlersKnocked++;
-                        if (this.brawlersKnocked === 10 && !this.dronesActive) {
-                            this.activateDrones();
-                        }
+                this.enemies.getChildren().slice().forEach(enemy => {
+                    if (!enemy.active || enemy.hasHit || enemy.side !== side) return;
+                    const dist = Math.abs(enemy.x - targetX);
+                    if (dist > 86) return;
+
+                    if (enemy.kind === 'crawler' && moveType === 'jab') {
+                        this.floatingText(enemy.x, enemy.y - 30, 'LOW — KICK!', '#ff007f');
+                        return;
+                    }
+
+                    if (enemy.kind === 'armored' && moveType !== 'uppercut' && enemy.hp > 1) {
+                        enemy.hp = 1;
+                        enemy.anims.play('thug_run', true);
+                        if (enemy.tag) enemy.tag.setText('FINISH!').setColor('#00f0ff');
+                        enemy.x += (side === 'left' ? -55 : 55);
+                        this.sparkEmitter.explode(16, enemy.x, enemy.y);
+                        this.floatingText(enemy.x, enemy.y - 50, 'ARMOR CRACK!', '#ffea00');
+                        return;
+                    }
+
+                    const isCounter = (enemy.kind === 'armored' && moveType === 'uppercut') ||
+                                      (enemy.kind === 'crawler' && moveType === 'kick');
+                    const basePts = enemy.kind === 'armored' ? (isCounter ? 200 : 120)
+                                  : enemy.kind === 'crawler' ? 150
+                                  : (moveType === 'uppercut' ? 130 : 100);
+                    const label = enemy.kind === 'armored' && isCounter ? 'UPPERCUT KO!'
+                                : enemy.kind === 'crawler' ? 'KICK SMASH!'
+                                : '';
+                    const color = moveType === 'uppercut' ? '#ffea00' : moveType === 'kick' ? '#ff007f' : '#00f0ff';
+
+                    this.sparkEmitter.explode(isCounter ? 32 : 20, enemy.x, enemy.y);
+                    this.cameras.main.shake(isCounter ? 140 : 90, isCounter ? 0.015 : 0.009);
+                    this.addScore(basePts, enemy.x, enemy.y - 30, label, color);
+                    this.destroyEnemy(enemy);
+
+                    this.brawlersKnocked++;
+                    if (this.brawlersKnocked === 6 && !this.dronesActive) {
+                        this.activateDrones();
                     }
                 });
             }
 
-            update(time, delta) {
+            update() {
                 if (this.gameOver) return;
 
-                // Rhythmic mode: lock spawn cadence to the game's music beat.
-                if (this.spawnTimer && window.MOTION_RHYTHM && window.MOTION_RHYTHM.mode === 'rhythmic' && window.MOTION_RHYTHM.beatMs) {
-                    this.spawnTimer.delay = window.MOTION_RHYTHM.beatMs;
+                if (this.spawnTimer) {
+                    const R = window.MOTION_RHYTHM;
+                    if (R && R.mode === 'rhythmic' && R.beatMs) {
+                        this.spawnTimer.delay = R.beatMs;
+                    } else {
+                        this.spawnTimer.delay = this.baseSpawnDelay;
+                    }
                 }
 
-                // Check if enemies hit the player (reached center)
-                this.enemies.getChildren().forEach(enemy => {
-                    if (!enemy.active || enemy.hasHit) return;
-                    
-                    if (!enemy.coached && ((enemy.side === 'left' && enemy.x > 180 && enemy.x < 330) || (enemy.side === 'right' && enemy.x < 620 && enemy.x > 470))) {
-                        enemy.coached = true;
-                        if (window.Coach) window.Coach.cue(enemy.side === 'left' ? 'PUNCH LEFT!' : 'PUNCH RIGHT!', enemy.side === 'left' ? 'Punch left' : 'Punch right');
+                const D = window.MOTION_DIFFICULTY || 1;
+
+                this.enemies.getChildren().slice().forEach(enemy => {
+                    if (!enemy.active) return;
+
+                    if (enemy.tag) {
+                        enemy.tag.setPosition(enemy.x, enemy.y - (enemy.kind === 'crawler' ? 42 : 84));
+                    }
+                    if (!enemy.hasHit) {
+                        enemy.setVelocityX((enemy.side === 'left' ? enemy.baseSpeed : -enemy.baseSpeed) * D);
                     }
 
-                    let reachedCenter = (enemy.side === 'left' && enemy.x > 350) ||
-                                        (enemy.side === 'right' && enemy.x < 450);
-                                        
+                    if (!enemy.coached && (
+                        (enemy.side === 'left' && enemy.x > 130 && enemy.x < 310) ||
+                        (enemy.side === 'right' && enemy.x < 670 && enemy.x > 490)
+                    )) {
+                        enemy.coached = true;
+                        if (window.Coach) {
+                            const dir = enemy.side === 'left' ? 'LEFT' : 'RIGHT';
+                            if (enemy.kind === 'armored') window.Coach.cue(`UPPERCUT ${dir}!`, `Uppercut ${enemy.side}`);
+                            else if (enemy.kind === 'crawler') window.Coach.cue(`KICK ${dir}!`, `Kick ${enemy.side}`);
+                            else window.Coach.cue(`PUNCH ${dir}!`, `Punch ${enemy.side}`);
+                        }
+                    }
+
+                    if (enemy.hasHit) return;
+                    const reachedCenter = (enemy.side === 'left' && enemy.x > 348) ||
+                                          (enemy.side === 'right' && enemy.x < 452);
+
                     if (reachedCenter) {
                         enemy.hasHit = true;
-                        enemy.setVelocityX(0); // Stop running
-                        
-                        enemy.anims.play('thug_punch');
-                        
-                        // Remove enemy so it doesn't repeatedly hit
-                        enemy.destroy();
+                        enemy.setVelocityX(0);
+
+                        if (this.isGuarding) {
+                            this.sparkEmitter.explode(18, enemy.x, enemy.y);
+                            this.addScore(40, enemy.x, enemy.y - 40, 'BLOCKED!', '#00f0ff');
+                            this.destroyEnemy(enemy);
+                            return;
+                        }
+
                         this.takeDamage();
-                        
-                        // Destroy enemy after their punch animation finishes
-                        enemy.on('animationcomplete', (anim) => {
-                            if (anim.key === 'thug_punch') enemy.destroy();
-                        });
+
+                        if (enemy.kind === 'crawler') {
+                            this.sparkEmitter.explode(16, enemy.x, enemy.y);
+                            this.destroyEnemy(enemy);
+                        } else {
+                            enemy.anims.play(enemy.kind === 'armored' ? 'armored_punch' : 'thug_punch');
+                            enemy.once('animationcomplete', () => this.destroyEnemy(enemy));
+                        }
                     }
                 });
             }
 
             takeDamage() {
                 if (this.invulnerable) return;
-                
+
+                this.combo = 0;
+                this.comboText.setText('');
                 this.score = Math.max(0, this.score - 50);
-                this.scoreText.setText('Score: ' + this.score);
-                
+                this.scoreText.setText('SCORE: ' + this.score);
+                this.floatingText(this.player.x, this.player.y - 65, '-50', '#ff3b3b');
+
+                this.isAttacking = true;
+                this.guardShield.setVisible(false);
+                this.player.anims.play('hero_hurt', true);
+
                 this.cameras.main.shake(200, 0.02);
-                this.cameras.main.flash(200, 255, 0, 0);
+                this.cameras.main.flash(180, 255, 0, 0);
 
                 this.invulnerable = true;
-
-                // The hero is a stationary fighter — take the hit as a flash only,
-                // no physics knockback (previously it flew off-screen with zero gravity).
                 this.player.body.setVelocity(0, 0);
 
                 this.tweens.add({
                     targets: this.player,
-                    alpha: 0.2,
+                    alpha: 0.25,
                     yoyo: true,
-                    repeat: 7,
+                    repeat: 6,
                     duration: 100,
                     onComplete: () => {
                         this.player.alpha = 1;
@@ -373,13 +528,11 @@
             type: Phaser.AUTO,
             width: 800,
             height: 600,
+            pixelArt: true,
             parent: document.body,
             physics: {
                 default: 'arcade',
-                arcade: {
-                    gravity: { y: 0 },
-                    debug: false
-                }
+                arcade: { gravity: { y: 0 }, debug: false }
             },
             scale: {
                 mode: Phaser.Scale.FIT,

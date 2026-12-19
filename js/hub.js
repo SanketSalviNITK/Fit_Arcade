@@ -7,10 +7,16 @@
 if (typeof motionBus !== 'undefined') motionBus.start();
 if (typeof rppgEstimator !== 'undefined') rppgEstimator.start();
 
-// ---- Expected-move demo (left stick-figure box) ----
+// ---- Expected-move demo (left HeroRig pose-coach box) ----
 const MOVE_LABELS = {
-    jump: 'JUMP', squat: 'SQUAT / DUCK', pushup: 'PUSH ARMS FWD', armsOverhead: 'RAISE ARMS',
-    punchLeft: 'PUNCH LEFT', punchRight: 'PUNCH RIGHT', leanLeft: 'LEAN LEFT', leanRight: 'LEAN RIGHT', idle: 'GET READY'
+    jump: 'JUMP', squat: 'SQUAT / SLIDE', pushup: 'PUSH ARMS FWD', armsOverhead: 'RAISE ARMS',
+    punch: 'PUNCH', punchLeft: 'PUNCH LEFT', punchRight: 'PUNCH RIGHT',
+    crossPunch: 'CROSS PUNCH', crossPunchLeft: 'CROSS PUNCH LEFT', crossPunchRight: 'CROSS PUNCH RIGHT',
+    uppercut: 'UPPERCUT', uppercutLeft: 'UPPERCUT LEFT', uppercutRight: 'UPPERCUT RIGHT',
+    kick: 'KICK', kickLeft: 'KICK LEFT', kickRight: 'KICK RIGHT',
+    guard: 'GUARD SHIELD', wideStance: 'WIDE SUMO STANCE',
+    highKnee: 'HIGH KNEES', bicepCurl: 'BICEP CURL',
+    leanLeft: 'LEAN LEFT', leanRight: 'LEAN RIGHT', idle: 'GET READY'
 };
 
 // Each game's default move to show before the first live cue arrives.
@@ -60,13 +66,13 @@ const ZONE_COLORS = {
 
 // Per-game presentation: marquee title + aspect ratio + move instructions.
 const GAME_META = {
-    'games/rooftop-runner.html':   { title: 'ROOFTOP RUNNER',    ar: 2,      moves: 'JUMP over AC units &amp; gaps &bull; SQUAT to slide under drones' },
-    'games/wall-climber.html':     { title: 'NEON WALL CLIMBER', ar: 1.3333, moves: 'JUMP to climb &bull; CROSS PUNCH LEFT / RIGHT to switch columns' },
-    'games/industrial-rope.html':  { title: 'INDUSTRIAL ROPE',   ar: 1.3333, moves: 'HIGH KNEE or JUMP to climb &bull; LEAN LEFT / RIGHT to swing across' },
-    'games/street-brawler.html':   { title: 'STREET BRAWLER',    ar: 1.3333, moves: 'UPPERCUT LEFT / RIGHT to hit thugs &bull; GUARD/SHIELD to block lasers' },
-    'games/cyber-train.html':      { title: 'CYBER-TRAIN CRAWL', ar: 1.3333, moves: 'PUSH ARMS FORWARD to rise over wires &bull; WIDE SUMO STANCE to flatten under beams' },
-    'games/jetpack-flappy.html':   { title: 'JETPACK FLAPPY',    ar: 1.3333, moves: 'RAISE ARMS or JUMP to fire the jetpack and rise' },
-    'games/hoverboard-alley.html': { title: 'HOVERBOARD ALLEY',  ar: 1.3333, moves: 'LEAN LEFT / RIGHT to switch lanes and dodge' }
+    'games/rooftop-runner.html':   { title: 'ROOFTOP RUNNER',    ar: 2,      moves: 'JUMP over AC units &amp; gaps &bull; SQUAT to slide under drones &bull; PUNCH to smash barriers &bull; ARMS UP for overdrive' },
+    'games/wall-climber.html':     { title: 'NEON WALL CLIMBER', ar: 1.3333, moves: 'JUMP to climb &bull; CROSS PUNCH LEFT / RIGHT to leap walls &bull; GUARD to block falling debris' },
+    'games/industrial-rope.html':  { title: 'INDUSTRIAL ROPE',   ar: 1.3333, moves: 'HIGH KNEE, CURL or JUMP to climb &bull; LEAN LEFT / RIGHT to swing across ropes' },
+    'games/street-brawler.html':   { title: 'STREET BRAWLER',    ar: 1.3333, moves: 'JAB thugs &bull; UPPERCUT armored brutes &bull; KICK low crawlers &bull; GUARD or SQUAT lasers' },
+    'games/cyber-train.html':      { title: 'CYBER-TRAIN CRAWL', ar: 1.3333, moves: 'HOLD PUSH-UP to plank over wires &bull; HOLD WIDE STANCE or SQUAT to flatten under beams' },
+    'games/jetpack-flappy.html':   { title: 'JETPACK FLAPPY',    ar: 1.3333, moves: 'ARMS UP or JUMP to fire jetpack &bull; PUNCH to blast drones &bull; SQUAT to dive' },
+    'games/hoverboard-alley.html': { title: 'HOVERBOARD ALLEY',  ar: 1.3333, moves: 'LEAN LEFT / RIGHT to carve lanes &bull; JUMP to bunny-hop obstacles' }
 };
 
 // ------------------------------------------

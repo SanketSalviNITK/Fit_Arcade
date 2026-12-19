@@ -3,22 +3,30 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Phaser City Rooftop Runner</title>
+    <title>Cyberpunk Rooftop Runner</title>
     <script src="https://cdn.jsdelivr.net/npm/phaser@3.55.2/dist/phaser.min.js"></script>
-    <!-- FIT-ARCADE motion seam: the hub owns the camera and streams pose in via postMessage.
-         MOTION_MAP declares how this game's motions map onto its existing keyboard controls. -->
+    <!-- FIT-ARCADE motion seam: 4-action parkour (Jump, Squat/Slide, Smash Punch, Overhead Boost). -->
     <script>
         window.MOTION_MAP = {
-            jump:  { type: 'tap',  code: 'Space',     keyCode: 32, key: ' ' },
-            squat: { type: 'hold', code: 'ArrowDown', keyCode: 40, key: 'ArrowDown', state: 'isSquatting' }
+            jump:            { type: 'tap',  code: 'Space',      keyCode: 32, key: ' ' },
+            squat:           { type: 'hold', code: 'ArrowDown',  keyCode: 40, key: 'ArrowDown', state: 'isSquatting' },
+            punchLeft:       { type: 'tap',  code: 'KeyF',       keyCode: 70, key: 'f' },
+            punchRight:      { type: 'tap',  code: 'KeyF',       keyCode: 70, key: 'f' },
+            crossPunchLeft:  { type: 'tap',  code: 'KeyF',       keyCode: 70, key: 'f' },
+            crossPunchRight: { type: 'tap',  code: 'KeyF',       keyCode: 70, key: 'f' },
+            armsOverhead:    { type: 'tap',  code: 'ArrowUp',    keyCode: 38, key: 'ArrowUp' }
         };
     </script>
     <script src="../js/motion-bridge.js"></script>
     <script src="../js/coach.js"></script>
+    <script src="../js/hero-sprites.js"></script>
     <style>
-        body { overflow: hidden; margin: 0; padding: 0; width: 100%; height: 100%; 
+        body {
+            overflow: hidden;
             margin: 0;
             padding: 0;
+            width: 100%;
+            height: 100%;
             background-color: #000;
             display: flex;
             justify-content: center;
@@ -28,7 +36,7 @@
             font-family: 'Courier New', Courier, monospace;
         }
         canvas {
-            image-rendering: pixelated; 
+            image-rendering: pixelated;
             box-shadow: 0 0 40px rgba(100, 150, 255, 0.3);
             border: 4px solid #fff;
         }
@@ -43,285 +51,305 @@
     <link rel="stylesheet" href="../css/game-frame.css">
 </head>
 <body>
-    
-                    <span id="system-status-text" style="color: white; font-weight: bold;">INITIALIZING CAMERA...</span>
-                </div>
-                <canvas id="debugCanvas" width="320" height="240" style="margin-top: 10px; border: 2px solid #444; border-radius: 5px; width: 100%;"></canvas>
-                <br>
-                <button id="calibrateBtn" style="margin-top: 5px; padding: 5px 10px; background: #00ffcc; border: none; cursor: pointer; border-radius: 3px; font-weight: bold;">Calibrate Standing Height</button>
-            </div>
-            <button id="enableCameraBtn" style="padding: 10px 20px; background: #ff00cc; border: none; cursor: pointer; border-radius: 5px; font-weight: bold; color: white;">Enable Webcam Controls</button>
-        </div>
-    </div>
     <script>
+        const DECK_Y = 326; // Exact top walking surface of the rooftop ledge
+
         class PlayScene extends Phaser.Scene {
             constructor() {
                 super({ key: 'PlayScene' });
             }
 
             preload() {
-                // Load our beautiful new AI generated background layers!
-                this.load.image('city_distant', '../assets/sprites/rooftop/city_distant.png');
-                this.load.image('city_mid', '../assets/sprites/rooftop/city_mid.png');
-                this.load.image('roof_raw', '../assets/sprites/rooftop/rooftop_tile.png');
-                
-                // Load AI generated obstacle sprites
-                this.load.image('ac_raw', '../assets/sprites/rooftop/ac_unit.png');
-                this.load.image('drone_raw', '../assets/sprites/rooftop/cyber_drone.png');
+                HeroSprites.preloadPhaser(this, '../assets/sprites/hero/');
 
-                // 7. The Player
-                // We load the newly standardized master image!
-                // We load it just as a raw image first so we can dynamically calculate its frame sizes in create()
-                this.load.image('master_raw', '../assets/sprites/rooftop/master_sprite.png');
+                this.load.image('city_distant', '../assets/sprites/rooftop/city_distant.png');
+                this.load.image('city_mid_clear', '../assets/sprites/rooftop/city_mid_clear.png');
+                this.load.image('roof_ledge', '../assets/sprites/rooftop/rooftop_ledge.png');
+                this.load.spritesheet('ac_unit_anim', '../assets/sprites/rooftop/ac_unit_anim.png', { frameWidth: 96, frameHeight: 96 });
+                this.load.spritesheet('cyber_drone_anim', '../assets/sprites/rooftop/cyber_drone_anim.png', { frameWidth: 128, frameHeight: 96 });
+                this.load.spritesheet('neon_barrier_anim', '../assets/sprites/rooftop/neon_barrier_anim.png', { frameWidth: 64, frameHeight: 112 });
+                this.load.spritesheet('boost_orb_anim', '../assets/sprites/rooftop/boost_orb_anim.png', { frameWidth: 48, frameHeight: 48 });
             }
 
             create() {
                 this.score = 0;
-                this.gameSpeed = 230; // Pixels per second (paced for real jumps/squats)
+                this.gameSpeed = 235;
                 this.invulnerable = false;
-                
-                this.scoreText = this.add.text(20, 20, 'Score: 0', { fontSize: '24px', fill: '#fff' }).setDepth(50);
-                
-                // Survival points
+                this.isPunching = false;
+                this.punchWindowMs = 0;
+                this.boostTimer = 0;
+                this.isHitboxShrunk = false;
+                this._rhythmAccum = 0;
+                // Deterministic early tour of all 4 parkour obstacles before random mixing
+                this._hazardQueue = ['barrier', 'ac', 'drone', 'boost'];
+
+                this.scoreText = this.add.text(16, 14, 'SCORE: 0', {
+                    fontSize: '22px', fill: '#00f0ff', fontStyle: 'bold', stroke: '#090611', strokeThickness: 4
+                }).setDepth(50);
+
+                this.add.text(400, 386, 'JUMP: SPACE  ·  SLIDE: ↓  ·  SMASH BARRIER: F / →  ·  OVERHEAD BOOST: ↑', {
+                    fontSize: '11px', fill: '#b8b2d0', backgroundColor: 'rgba(9,6,17,0.72)', padding: { x: 8, y: 2 }
+                }).setOrigin(0.5).setDepth(50);
+
                 this.time.addEvent({
                     delay: 100,
                     callback: () => {
                         this.score += 1;
-                        this.scoreText.setText('Score: ' + this.score);
+                        this.scoreText.setText('SCORE: ' + this.score);
                         if (window.MotionBridge) window.MotionBridge.reportScore(this.score);
                     },
                     loop: true
                 });
 
-                // --- 0. DYNAMICALLY CLEAN UP AI ASSETS ---
-                // Clean white backgrounds from AI obstacles and scale them down
-                let removeWhite = (key, newKey, targetWidth, targetHeight) => {
-                    let img = this.textures.get(key).getSourceImage();
-                    let canvas = this.textures.createCanvas(newKey, targetWidth, targetHeight);
-                    let ctx = canvas.getContext();
-                    ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
-                    let imgData = ctx.getImageData(0, 0, targetWidth, targetHeight);
-                    let data = imgData.data;
-                    for (let i = 0; i < data.length; i += 4) {
-                        if (data[i] > 220 && data[i+1] > 220 && data[i+2] > 220) {
-                            data[i+3] = 0; // Make white transparent
-                        }
-                    }
-                    ctx.putImageData(imgData, 0, 0);
-                    canvas.refresh();
-                };
+                // --- REGISTER 16-BIT HERO & WORLD PROP ANIMATIONS ---
+                HeroSprites.registerPhaserAnims(this, [
+                    'run', 'jump', 'slide', 'jab', 'cross_punch', 'arms_overhead', 'hurt'
+                ], { prefix: 'hero_' });
 
-                removeWhite('ac_raw', 'ac_unit', 50, 50);
-                removeWhite('drone_raw', 'drone', 70, 50);
-                removeWhite('roof_raw', 'roof_segment', 400, 64);
+                this.anims.create({ key: 'ac_spin', frames: this.anims.generateFrameNumbers('ac_unit_anim', { start: 0, end: 3 }), frameRate: 12, repeat: -1 });
+                this.anims.create({ key: 'drone_fly', frames: this.anims.generateFrameNumbers('cyber_drone_anim', { start: 0, end: 3 }), frameRate: 10, repeat: -1 });
+                this.anims.create({ key: 'barrier_crackle', frames: this.anims.generateFrameNumbers('neon_barrier_anim', { start: 0, end: 3 }), frameRate: 12, repeat: -1 });
+                this.anims.create({ key: 'orb_spin', frames: this.anims.generateFrameNumbers('boost_orb_anim', { start: 0, end: 3 }), frameRate: 10, repeat: -1 });
 
-                // Clean the sky from the midground city so we can see the distant city behind it!
-                let removeSky = (key, newKey) => {
-                    let img = this.textures.get(key).getSourceImage();
-                    let canvas = this.textures.createCanvas(newKey, img.width, img.height);
-                    let ctx = canvas.getContext();
-                    ctx.drawImage(img, 0, 0, img.width, img.height);
-                    let imgData = ctx.getImageData(0, 0, img.width, img.height);
-                    let data = imgData.data;
-                    
-                    // Sample the top-left pixel as the "sky color"
-                    let rSky = data[0], gSky = data[1], bSky = data[2];
-                    
-                    for (let i = 0; i < data.length; i += 4) {
-                        let r = data[i], g = data[i+1], b = data[i+2];
-                        let dist = Math.abs(r - rSky) + Math.abs(g - gSky) + Math.abs(b - bSky);
-                        
-                        // If it's close to the sky color, make it transparent
-                        if (dist < 80) {
-                            data[i+3] = 0; 
-                        } else if (dist < 120) {
-                            data[i+3] = 128; // Semi-transparent edge
-                        }
-                    }
-                    ctx.putImageData(imgData, 0, 0);
-                    canvas.refresh();
-                };
-                removeSky('city_mid', 'city_mid_clear');
+                // --- 1. BACKGROUND LAYERS ---
+                this.add.rectangle(400, 200, 800, 400, 0x060514);
+                this.cityDistant = this.add.tileSprite(400, 400, 800, 600, 'city_distant').setOrigin(0.5, 1).setTint(0x4c4c70);
+                this.cityMid = this.add.tileSprite(400, 400, 800, 600, 'city_mid_clear').setOrigin(0.5, 1).setTint(0x9090b4);
 
-                // DYNAMICALLY CREATE PLAYER SPRITESHEET
-                let rawImg = this.textures.get('master_raw').getSourceImage();
-                let fWidth = rawImg.width / 12;
-                let fHeight = rawImg.height;
-                this.textures.addSpriteSheet('master_sprite', rawImg, { frameWidth: fWidth, frameHeight: fHeight });
-
-                // --- 1. SETUP BACKGROUND LAYERS ---
-                this.add.rectangle(400, 200, 800, 400, 0x050510); // Very dark blue base sky
-                
-                // Distant city is darkened to recede into the background
-                this.cityDistant = this.add.tileSprite(400, 400, 800, 600, 'city_distant').setOrigin(0.5, 1).setTint(0x444466);
-                
-                // Mid city uses the transparent version so we can see the distant city!
-                this.cityMid = this.add.tileSprite(400, 400, 800, 600, 'city_mid_clear').setOrigin(0.5, 1).setTint(0x8888aa);
-
-                // --- 1.5 SETUP CYBERPUNK VFX ---
-                let graphics = this.make.graphics({x: 0, y: 0, add: false});
-                graphics.fillStyle(0x00ffcc, 0.6);
+                // --- 1.5 VFX ---
+                const graphics = this.make.graphics({ x: 0, y: 0, add: false });
+                graphics.fillStyle(0x00ffcc, 0.55);
                 graphics.fillRect(0, 0, 2, 10);
                 graphics.generateTexture('rain_drop', 2, 10);
 
                 this.add.particles('rain_drop').createEmitter({
-                    x: { min: 0, max: 800 },
-                    y: -10,
-                    lifespan: 1500,
-                    speedY: { min: 400, max: 600 },
-                    speedX: { min: -100, max: -50 }, // Blowing backwards due to running speed
-                    scale: { start: 1, end: 0.5 },
-                    quantity: 4,
-                    blendMode: 'SCREEN'
+                    x: { min: 0, max: 800 }, y: -10,
+                    lifespan: 1450, speedY: { min: 400, max: 600 }, speedX: { min: -100, max: -50 },
+                    scale: { start: 1, end: 0.5 }, quantity: 4, blendMode: 'SCREEN'
                 });
 
                 graphics.clear();
                 graphics.fillStyle(0xffaa00, 1);
-                graphics.fillRect(0, 0, 4, 4);
-                graphics.generateTexture('spark', 4, 4);
-                
+                graphics.fillRect(0, 0, 5, 5);
+                graphics.generateTexture('spark', 5, 5);
+
                 this.sparkEmitter = this.add.particles('spark').createEmitter({
-                    x: 150,
-                    y: 368,
-                    speed: { min: 50, max: 200 },
-                    angle: { min: 250, max: 290 },
-                    gravityY: 400,
-                    lifespan: 400,
-                    scale: { start: 1, end: 0 },
-                    blendMode: 'ADD',
-                    on: false // Only trigger manually
+                    x: 150, y: DECK_Y,
+                    speed: { min: 70, max: 260 }, angle: { min: 200, max: 340 },
+                    gravityY: 450, lifespan: 400, scale: { start: 1.1, end: 0 },
+                    blendMode: 'ADD', on: false
                 });
 
-                // --- 2. SETUP THE GROUND PLATFORMS ---
+                graphics.clear();
+                graphics.fillStyle(0xff007f, 1);
+                graphics.fillRect(0, 0, 6, 6);
+                graphics.generateTexture('shard', 6, 6);
+
+                this.shardEmitter = this.add.particles('shard').createEmitter({
+                    x: 0, y: 0,
+                    speed: { min: 150, max: 390 }, angle: { min: -60, max: 60 },
+                    gravityY: 600, lifespan: 520, scale: { start: 1.2, end: 0 },
+                    tint: [0xff007f, 0x00f0ff, 0xffffff], blendMode: 'ADD', on: false
+                });
+
+                // --- 2. PLATFORMS ---
                 this.platforms = this.physics.add.group();
                 this.lastSpawnedGap = false;
                 this.lastSpawnedObstacle = false;
 
-                // --- 3. SETUP PLAYER ---
-                this.player = this.physics.add.sprite(150, 200, 'master_sprite');
-                this.player.setGravityY(1500); 
+                // --- 3. PLAYER (16-bit Nova) ---
+                this.player = this.physics.add.sprite(150, 230, 'nova_hero');
+                this.player.setScale(0.88);
+                this.player.setGravityY(1450);
+                this.player.setDepth(10);
                 this.physics.add.collider(this.player, this.platforms);
 
-                // Now we only need ONE scale for everything!
-                // We'll scale it so the character is roughly 100px tall
-                let scaleFactor = 100 / fHeight;
-                this.player.setScale(scaleFactor);
-                
-                // Tight, standardized physics hitbox (slightly thinner than visual width)
-                this.player.body.setSize(fWidth * 0.5, fHeight * 0.9);
-                this.player.body.setOffset(fWidth * 0.25, fHeight * 0.1);
+                this.setUprightHitbox();
+                this.player.anims.play('hero_run', true);
 
-                // Create the running animation (frames 0 to 3)
-                this.anims.create({
-                    key: 'run',
-                    frames: this.anims.generateFrameNumbers('master_sprite', { start: 0, end: 3 }),
-                    frameRate: 10,
-                    repeat: -1
-                });
-                
-                // Create the jump animation (frames 4 to 7)
-                this.anims.create({
-                    key: 'jump',
-                    frames: this.anims.generateFrameNumbers('master_sprite', { start: 4, end: 7 }),
-                    frameRate: 8,
-                    repeat: 0 
+                this.player.on('animationcomplete', (anim) => {
+                    if (['hero_jab', 'hero_cross_punch', 'hero_hurt'].includes(anim.key)) {
+                        this.isPunching = false;
+                        if (this.player.body.touching.down) this.player.anims.play('hero_run', true);
+                    }
                 });
 
-                // Create the slide animation (frames 8 to 11)
-                this.anims.create({
-                    key: 'slide',
-                    frames: this.anims.generateFrameNumbers('master_sprite', { start: 8, end: 11 }),
-                    frameRate: 10,
-                    repeat: 0 
-                });
-                
-                this.player.anims.play('run', true);
-
-                // --- 4. SETUP OBSTACLES ---
+                // --- 4. OBSTACLES & INTERACTIVE TARGETS ---
                 this.obstacles = this.physics.add.group();
                 this.physics.add.overlap(this.player, this.obstacles, this.hitObstacle, null, this);
 
                 this.highObstacles = this.physics.add.group();
                 this.physics.add.overlap(this.player, this.highObstacles, this.hitObstacle, null, this);
 
+                this.barriers = this.physics.add.group();
+                this.physics.add.overlap(this.player, this.barriers, this.hitBarrier, null, this);
+
+                this.boostOrbs = this.physics.add.group();
+                this.physics.add.overlap(this.player, this.boostOrbs, this.collectOrb, null, this);
+
                 // --- 5. INITIAL LEVEL GENERATION ---
-                this.spawnPlatform(200, false);
-                this.spawnPlatform(600, false);
-                this.spawnPlatform(1000, false);
+                this.spawnPlatform(200, null);
+                this.spawnPlatform(600, null);
+                this.spawnPlatform(1000, this.pickNextHazard());
 
-                // --- 6. INPUT ---
-                this.spaceBar = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
+                // --- 6. INPUT (direct keydown listeners so fast taps & MotionBridge never drop) ---
                 this.downKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.DOWN);
+                this.input.keyboard.on('keydown-SPACE', () => this.triggerJump());
+                this.input.keyboard.on('keydown-F',     () => this.triggerPunch());
+                this.input.keyboard.on('keydown-RIGHT', () => this.triggerPunch());
+                this.input.keyboard.on('keydown-UP',    () => this.triggerBoost());
+            }
 
-                // --- 7. AI MOTION CONTROLS (Manual Enable) ---
-                document.getElementById('enableCameraBtn').addEventListener('click', () => {
-                    document.getElementById('enableCameraBtn').style.display = 'none';
-                    document.getElementById('cameraControls').style.display = 'block';
-                    
-                    poseDetector.addListener((results, posture) => {
-                        poseDetector.draw(document.getElementById('debugCanvas'));
-                        if (posture.isJumping && this.player.body.touching.down && !this.gameOver && !posture.isSquatting) {
-                            this.player.setVelocityY(-600);
-                            this.player.anims.play('jump', true);
-                        }
-                    });
-                });
+            triggerJump() {
+                const isSquatting = this.downKey.isDown || (window.poseDetector && window.poseDetector.posture.isSquatting);
+                if (!this.player.body.touching.down || isSquatting) return;
+                if (this.isHitboxShrunk) this.setUprightHitbox();
+                this.isPunching = false;
+                this.player.setVelocityY(-640);
+                this.player.anims.play('hero_jump', true);
+            }
 
-                document.getElementById('calibrateBtn').addEventListener('click', () => {
-                    const txt = document.getElementById('system-status-text');
-                    txt.innerText = "STAND STILL IN 3...";
-                    setTimeout(() => txt.innerText = "STAND STILL IN 2...", 1000);
-                    setTimeout(() => txt.innerText = "STAND STILL IN 1...", 2000);
-                    setTimeout(() => {
-                        if (poseDetector.calibrateStanding()) {
-                            poseDetector.baselines.calibrated = true;
-                            txt.innerText = "CALIBRATED!";
-                        } else {
-                            txt.innerText = "FAILED (Not fully visible)";
-                        }
-                        setTimeout(() => txt.innerText = "SYSTEM ACTIVE", 2000);
-                    }, 3000);
+            setUprightHitbox() {
+                this.isHitboxShrunk = false;
+                this.player.body.setSize(46, 94);
+                this.player.body.setOffset(41, 28);
+            }
+
+            setSlideHitbox() {
+                this.isHitboxShrunk = true;
+                this.player.body.setSize(74, 38);
+                this.player.body.setOffset(27, 84);
+            }
+
+            floatingText(x, y, msg, color) {
+                const t = this.add.text(x, y, msg, {
+                    fontSize: '16px', fill: color || '#ffffff', fontStyle: 'bold', stroke: '#090611', strokeThickness: 4
+                }).setOrigin(0.5).setDepth(40);
+                this.tweens.add({
+                    targets: t, y: y - 48, alpha: 0, duration: 650, ease: 'Cubic.easeOut',
+                    onComplete: () => t.destroy()
                 });
             }
 
-            spawnPlatform(x, spawnObstacle) {
-                let plat = this.platforms.create(x, 368, 'roof_segment');
-                plat.setVelocityX(-this.gameSpeed);
+            spawnPlatform(x, spawnKind) {
+                const D = window.MOTION_DIFFICULTY || 1;
+                const plat = this.platforms.create(x, 368, 'roof_ledge');
+                plat.setDisplaySize(400, 96);
+                plat.body.setSize(512, 86).setOffset(0, 14); // align walking surface to DECK_Y (~326)
+                plat.setVelocityX(-this.gameSpeed * D);
                 plat.setImmovable(true);
                 plat.body.allowGravity = false;
-                
-                if (spawnObstacle) {
-                    if (Math.random() > 0.5) {
-                        let obstacle = this.obstacles.create(x, 312, 'ac_unit');
-                        obstacle.setVelocityX(-this.gameSpeed);
-                        obstacle.setImmovable(true);
-                        obstacle.body.allowGravity = false;
-                    } else {
-                        let drone = this.highObstacles.create(x, 260, 'drone');
-                        drone.setVelocityX(-this.gameSpeed - 80);
-                        drone.setImmovable(true);
-                        drone.body.allowGravity = false;
+                plat.setDepth(5);
+
+                if (!spawnKind) return;
+
+                if (spawnKind === 'ac') {
+                    const obstacle = this.obstacles.create(x, DECK_Y - 24, 'ac_unit_anim').setScale(0.56).setDepth(8);
+                    obstacle.anims.play('ac_spin');
+                    obstacle.body.setSize(68, 72).setOffset(14, 20);
+                    obstacle.setVelocityX(-this.gameSpeed * D);
+                    obstacle.setImmovable(true);
+                    obstacle.body.allowGravity = false;
+                } else if (spawnKind === 'drone') {
+                    const drone = this.highObstacles.create(x, DECK_Y - 90, 'cyber_drone_anim').setScale(0.60).setDepth(9);
+                    drone.anims.play('drone_fly');
+                    drone.body.setSize(88, 44).setOffset(20, 20);
+                    drone.setVelocityX((-this.gameSpeed - 70) * D);
+                    drone.setImmovable(true);
+                    drone.body.allowGravity = false;
+                } else if (spawnKind === 'barrier') {
+                    const barrier = this.barriers.create(x, DECK_Y - 40, 'neon_barrier_anim').setScale(0.76).setDepth(8);
+                    barrier.anims.play('barrier_crackle');
+                    barrier.body.setSize(34, 96).setOffset(15, 10);
+                    barrier.setVelocityX(-this.gameSpeed * D);
+                    barrier.setImmovable(true);
+                    barrier.body.allowGravity = false;
+                    barrier.tag = this.add.text(x, DECK_Y - 94, 'PUNCH!', {
+                        fontSize: '12px', fill: '#ff007f', fontStyle: 'bold', stroke: '#090611', strokeThickness: 3
+                    }).setOrigin(0.5).setDepth(20);
+                } else if (spawnKind === 'boost') {
+                    for (let i = 0; i < 3; i++) {
+                        const orb = this.boostOrbs.create(x - 64 + i * 64, DECK_Y - 120, 'boost_orb_anim').setScale(0.72).setDepth(9);
+                        orb.anims.play('orb_spin');
+                        orb.setVelocityX(-this.gameSpeed * D);
+                        orb.body.allowGravity = false;
                     }
                 }
             }
 
+            triggerPunch() {
+                this.isPunching = true;
+                this.punchWindowMs = 360;
+                this.player.anims.play(Math.random() > 0.5 ? 'hero_jab' : 'hero_cross_punch', true);
+                this.sparkEmitter.explode(10, this.player.x + 36, this.player.y);
+
+                this.barriers.getChildren().slice().forEach(b => {
+                    if (!b.active) return;
+                    const dx = b.x - this.player.x;
+                    if (dx > -30 && dx < 165) {
+                        this.smashBarrier(b);
+                    }
+                });
+            }
+
+            smashBarrier(b) {
+                this.shardEmitter.explode(28, b.x, b.y);
+                this.cameras.main.shake(100, 0.01);
+                this.score += 100;
+                this.scoreText.setText('SCORE: ' + this.score);
+                this.floatingText(b.x, b.y - 36, 'SMASH! +100', '#00f0ff');
+                if (b.tag) { b.tag.destroy(); b.tag = null; }
+                b.destroy();
+            }
+
+            triggerBoost() {
+                if (this.boostTimer > 0) return;
+                this.boostTimer = 1250;
+                this.player.anims.play('hero_arms_overhead', true);
+                if (this.player.body.touching.down) {
+                    this.player.setVelocityY(-540);
+                }
+                this.sparkEmitter.explode(18, this.player.x, this.player.y - 20);
+                this.floatingText(this.player.x, this.player.y - 54, 'OVERDRIVE!', '#00f0ff');
+            }
+
+            collectOrb(player, orb) {
+                this.sparkEmitter.explode(12, orb.x, orb.y);
+                orb.destroy();
+                this.score += 50;
+                this.scoreText.setText('SCORE: ' + this.score);
+                this.floatingText(orb.x, orb.y - 20, '+50', '#ffea00');
+            }
+
+            hitBarrier(player, barrier) {
+                if (this.isPunching || this.punchWindowMs > 0 || this.boostTimer > 0) {
+                    this.smashBarrier(barrier);
+                    return;
+                }
+                if (barrier.tag) { barrier.tag.destroy(); barrier.tag = null; }
+                this.hitObstacle(player, barrier);
+            }
+
             hitObstacle(player, obstacle) {
-                if (this.invulnerable) return;
+                if (this.invulnerable || this.boostTimer > 0) return;
                 obstacle.destroy();
-                
+
                 this.score = Math.max(0, this.score - 50);
-                this.scoreText.setText('Score: ' + this.score);
-                
+                this.scoreText.setText('SCORE: ' + this.score);
+                this.floatingText(this.player.x, this.player.y - 45, '-50', '#ff3b3b');
+
+                this.isPunching = true;
+                this.player.anims.play('hero_hurt', true);
+
                 this.cameras.main.shake(200, 0.02);
-                this.cameras.main.flash(200, 255, 0, 0);
-                
+                this.cameras.main.flash(180, 255, 0, 0);
+
                 this.invulnerable = true;
-                
                 this.tweens.add({
                     targets: this.player,
-                    alpha: 0.2,
+                    alpha: 0.25,
                     yoyo: true,
-                    repeat: 7,
+                    repeat: 6,
                     duration: 100,
                     onComplete: () => {
                         this.player.alpha = 1;
@@ -330,114 +358,152 @@
                 });
             }
 
+            pickNextHazard() {
+                if (this._hazardQueue.length > 0) return this._hazardQueue.shift();
+                const r = Math.random();
+                if (r < 0.28) return 'ac';
+                if (r < 0.54) return 'drone';
+                if (r < 0.80) return 'barrier';
+                return 'boost';
+            }
+
             update(time, delta) {
-                // Fall Death Logic
                 if (this.player.y > 450) {
                     this.score = Math.max(0, this.score - 50);
-                    this.scoreText.setText('Score: ' + this.score);
-                    this.cameras.main.flash(200, 255, 0, 0);
-                    
-                    // Teleport to the top of the nearest incoming platform
-                    let pArr = this.platforms.getChildren();
-                    let nextPlatform = pArr.find(platform => platform.x > 100);
-                    if (nextPlatform) {
-                        this.player.y = nextPlatform.y - 100;
-                        this.player.body.setVelocityY(0);
-                    } else {
-                        this.player.y = 100;
-                        this.player.body.setVelocityY(0);
-                    }
+                    this.scoreText.setText('SCORE: ' + this.score);
+                    this.cameras.main.flash(180, 255, 0, 0);
+
+                    const pArr = this.platforms.getChildren();
+                    const nextPlatform = pArr.find(p => p.x > 100);
+                    this.player.y = nextPlatform ? nextPlatform.y - 110 : 120;
+                    this.player.body.setVelocityY(0);
                 }
 
-                // Keep player from being dragged by moving platform friction
                 this.player.setX(150);
 
-                let isSquatting = this.downKey.isDown || (window.poseDetector && window.poseDetector.posture.isSquatting);
-                let justLanded = this.player.body.touching.down && !this.wasTouchingDown;
-                this.wasTouchingDown = this.player.body.touching.down;
+                if (this.punchWindowMs > 0) {
+                    this.punchWindowMs = Math.max(0, this.punchWindowMs - delta);
+                    this.barriers.getChildren().slice().forEach(b => {
+                        if (!b.active) return;
+                        const dx = b.x - this.player.x;
+                        if (dx > -30 && dx < 125) this.smashBarrier(b);
+                    });
+                }
+
+                if (this.boostTimer > 0) {
+                    this.boostTimer = Math.max(0, this.boostTimer - delta);
+                    if (Math.random() < 0.45) this.sparkEmitter.emitParticleAt(this.player.x - 16, this.player.y, 1);
+                    this.boostOrbs.getChildren().forEach(orb => {
+                        if (orb.active && Math.hypot(orb.x - this.player.x, orb.y - this.player.y) < 185) {
+                            this.collectOrb(this.player, orb);
+                        }
+                    });
+                }
+
+                const onGround = this.player.body.touching.down;
+                const isSquatting = this.downKey.isDown || (window.poseDetector && window.poseDetector.posture.isSquatting);
+                const justLanded = onGround && !this.wasTouchingDown;
+                this.wasTouchingDown = onGround;
 
                 if (justLanded) {
-                    this.sparkEmitter.explode(15, this.player.x, this.player.y + 40);
+                    this.sparkEmitter.explode(14, this.player.x, this.player.y + 42);
                 }
 
-                // Jumping Logic
-                if (Phaser.Input.Keyboard.JustDown(this.spaceBar) && this.player.body.touching.down && !isSquatting) {
-                    this.player.setVelocityY(-600);
-                    this.player.anims.play('jump', true);
-                }
-                // Sliding Logic
-                else if (isSquatting && this.player.body.touching.down) {
-                    if (this.player.anims.currentAnim && this.player.anims.currentAnim.key !== 'slide') {
-                        this.player.anims.play('slide', true);
-                        // Shrink hitbox so we can slide under things!
-                        let fWidth = this.textures.get('master_raw').getSourceImage().width / 12;
-                        let fHeight = this.textures.get('master_raw').getSourceImage().height;
-                        this.player.body.setSize(fWidth * 0.8, fHeight * 0.4);
-                        this.player.body.setOffset(fWidth * 0.1, fHeight * 0.6); // Lowered
+                // Continuous slide & upright run state management
+                if (isSquatting && onGround && !this.isPunching) {
+                    if (!this.isHitboxShrunk) this.setSlideHitbox();
+                    if (this.player.anims.currentAnim?.key !== 'hero_slide') {
+                        this.player.anims.play('hero_slide', true);
                     }
-                    // Emitting continuous sparks while sliding!
-                    this.sparkEmitter.emitParticleAt(this.player.x + 20, this.player.y + 45, 1);
-                }
-                // Resume running animation when touching the ground again, and not squatting
-                else if (!isSquatting && this.player.body.touching.down && this.player.body.velocity.y >= 0 && this.player.anims.currentAnim && this.player.anims.currentAnim.key !== 'run') {
-                    this.player.anims.play('run', true);
-                    // Revert hitbox
-                    let fWidth = this.textures.get('master_raw').getSourceImage().width / 12;
-                    let fHeight = this.textures.get('master_raw').getSourceImage().height;
-                    this.player.body.setSize(fWidth * 0.5, fHeight * 0.9);
-                    this.player.body.setOffset(fWidth * 0.25, fHeight * 0.1);
+                    this.sparkEmitter.emitParticleAt(this.player.x - 10, this.player.y + 44, 1);
+                } else {
+                    if (this.isHitboxShrunk && (!isSquatting || !onGround)) {
+                        this.setUprightHitbox();
+                    }
+                    if (onGround && !this.isPunching && this.boostTimer <= 0 && this.player.body.velocity.y >= 0) {
+                        if (this.player.anims.currentAnim?.key !== 'hero_run') {
+                            this.player.anims.play('hero_run', true);
+                        }
+                    }
                 }
 
-                // Gradually increase speed (slow ramp + cap so it never outruns a human)
                 this.gameSpeed = Math.min(320, this.gameSpeed + delta * 0.0015);
-                // Hub-driven adaptive difficulty scales the world speed in real time.
-                const D = window.MOTION_DIFFICULTY || 1;
+                const D = (window.MOTION_DIFFICULTY || 1) * (this.boostTimer > 0 ? 1.18 : 1);
 
-                // --- THE MAGIC: PARALLAX SCROLLING ---
-                // The mid city moves a bit slower
-                this.cityMid.tilePositionX += (this.gameSpeed * delta * 0.0005);
-                
-                // The distant city moves very slowly, creating a huge sense of depth
-                this.cityDistant.tilePositionX += (this.gameSpeed * delta * 0.0001);
+                this.cityMid.tilePositionX += this.gameSpeed * D * delta * 0.0005;
+                this.cityDistant.tilePositionX += this.gameSpeed * D * delta * 0.0001;
 
-                // Manage Platforms & Scrolling
                 let maxX = 0;
                 this.platforms.getChildren().forEach(plat => {
                     plat.setVelocityX(-this.gameSpeed * D);
                     if (plat.x > maxX) maxX = plat.x;
-                    if (plat.x < -200) plat.destroy();
+                    if (plat.x < -240) plat.destroy();
                 });
-                
-                // If the rightmost platform is fully visible, spawn a new one with a possible gap
-                if (maxX < 800) {
-                    // Safe Spawning Logic: We NEVER spawn an obstacle right after a gap, 
-                    // and we NEVER spawn two obstacles/gaps in a row.
-                    
-                    if (!this.lastSpawnedGap && !this.lastSpawnedObstacle && Math.random() < 0.4) {
-                        // Spawn a gap!
-                        let gap = 120 + Math.random() * 80;
+
+                const R = window.MOTION_RHYTHM;
+                const rhythmic = !!(R && R.mode === 'rhythmic' && R.beatMs);
+                if (rhythmic) this._rhythmAccum += delta;
+
+                if (maxX < 840) {
+                    if (!this.lastSpawnedGap && !this.lastSpawnedObstacle && !rhythmic && this._hazardQueue.length === 0 && Math.random() < 0.30) {
+                        const gap = 105 + Math.random() * 55;
                         this.lastSpawnedGap = true;
                         this.lastSpawnedObstacle = false;
-                        this.spawnPlatform(maxX + 400 + gap, false);
+                        this.spawnPlatform(maxX + 400 + gap, null);
                     } else {
-                        // No gap. Decide if we want an obstacle.
                         this.lastSpawnedGap = false;
-                        let spawnObstacle = (!this.lastSpawnedObstacle && Math.random() > 0.4);
-                        this.lastSpawnedObstacle = spawnObstacle;
-                        this.spawnPlatform(maxX + 400, spawnObstacle);
+                        let shouldSpawn = false;
+                        if (rhythmic) {
+                            if (this._rhythmAccum >= R.beatMs) {
+                                this._rhythmAccum = 0;
+                                shouldSpawn = true;
+                            }
+                        } else {
+                            shouldSpawn = !this.lastSpawnedObstacle && (this._hazardQueue.length > 0 || Math.random() > 0.32);
+                        }
+                        this.lastSpawnedObstacle = shouldSpawn;
+                        this.spawnPlatform(maxX + 400, shouldSpawn ? this.pickNextHazard() : null);
                     }
                 }
 
-                // Cleanup old obstacles and update speed
                 this.obstacles.getChildren().forEach(obstacle => {
                     obstacle.setVelocityX(-this.gameSpeed * D);
-                    if (!obstacle.coached && obstacle.x < 440 && obstacle.x > 250) { obstacle.coached = true; if (window.Coach) window.Coach.cue('JUMP!', 'Jump'); }
-                    if (obstacle.x < -50) obstacle.destroy();
+                    if (!obstacle.coached && obstacle.x < 440 && obstacle.x > 250) {
+                        obstacle.coached = true;
+                        if (window.Coach) window.Coach.cue('JUMP!', 'Jump');
+                    }
+                    if (obstacle.x < -60) obstacle.destroy();
                 });
+
                 this.highObstacles.getChildren().forEach(drone => {
-                    drone.setVelocityX((-this.gameSpeed - 80) * D);
-                    if (!drone.coached && drone.x < 470 && drone.x > 260) { drone.coached = true; if (window.Coach) window.Coach.cue('DUCK!', 'Duck'); }
-                    if (drone.x < -50) drone.destroy();
+                    drone.setVelocityX((-this.gameSpeed - 70) * D);
+                    if (!drone.coached && drone.x < 470 && drone.x > 260) {
+                        drone.coached = true;
+                        if (window.Coach) window.Coach.cue('SQUAT!', 'Squat');
+                    }
+                    if (drone.x < -60) drone.destroy();
+                });
+
+                this.barriers.getChildren().forEach(b => {
+                    b.setVelocityX(-this.gameSpeed * D);
+                    if (b.tag) b.tag.setPosition(b.x, DECK_Y - 94);
+                    if (!b.coached && b.x < 460 && b.x > 260) {
+                        b.coached = true;
+                        if (window.Coach) window.Coach.cue('PUNCH!', 'Punch');
+                    }
+                    if (b.x < -60) {
+                        if (b.tag) { b.tag.destroy(); b.tag = null; }
+                        b.destroy();
+                    }
+                });
+
+                this.boostOrbs.getChildren().forEach(orb => {
+                    orb.setVelocityX(-this.gameSpeed * D);
+                    if (!orb.coached && orb.x < 470 && orb.x > 270) {
+                        orb.coached = true;
+                        if (window.Coach) window.Coach.cue('ARMS UP!', 'Raise arms');
+                    }
+                    if (orb.x < -60) orb.destroy();
                 });
             }
         }

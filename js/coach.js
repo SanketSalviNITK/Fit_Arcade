@@ -59,16 +59,29 @@
         } catch (e) { /* no-op */ }
     }
 
-    // Map a spoken phrase to a machine move key for the hub's stick-figure demo.
+    // Map a spoken/displayed cue to a machine move key for the hub's HeroRig demo.
     function moveKey(s) {
         s = (s || '').toLowerCase();
-        if (s.indexOf('punch left') > -1) return 'punchLeft';
-        if (s.indexOf('punch right') > -1) return 'punchRight';
+        if (s.indexOf('uppercut left') > -1) return 'uppercutLeft';
+        if (s.indexOf('uppercut right') > -1) return 'uppercutRight';
+        if (s.indexOf('uppercut') > -1) return 'uppercut';
+        if (s.indexOf('cross punch left') > -1) return 'crossPunchLeft';
+        if (s.indexOf('cross punch right') > -1) return 'crossPunchRight';
+        if (s.indexOf('kick left') > -1) return 'kickLeft';
+        if (s.indexOf('kick right') > -1) return 'kickRight';
+        if (s.indexOf('kick') > -1) return 'kick';
+        if (s.indexOf('punch left') > -1 || s.indexOf('jab left') > -1) return 'punchLeft';
+        if (s.indexOf('punch right') > -1 || s.indexOf('jab right') > -1) return 'punchRight';
+        if (s.indexOf('punch') > -1 || s.indexOf('jab') > -1) return 'punch';
+        if (s.indexOf('guard') > -1 || s.indexOf('shield') > -1 || s.indexOf('block') > -1) return 'guard';
+        if (s.indexOf('sumo') > -1 || s.indexOf('wide') > -1) return 'wideStance';
+        if (s.indexOf('high knee') > -1) return 'highKnee';
+        if (s.indexOf('curl') > -1) return 'bicepCurl';
         if (s.indexOf('lean left') > -1) return 'leanLeft';
         if (s.indexOf('lean right') > -1) return 'leanRight';
         if (s.indexOf('push') > -1) return 'pushup';
-        if (s.indexOf('raise') > -1 || s.indexOf('arms') > -1) return 'armsOverhead';
-        if (s.indexOf('flatten') > -1 || s.indexOf('duck') > -1 || s.indexOf('squat') > -1) return 'squat';
+        if (s.indexOf('raise') > -1 || s.indexOf('arms') > -1 || s.indexOf('overdrive') > -1) return 'armsOverhead';
+        if (s.indexOf('flatten') > -1 || s.indexOf('duck') > -1 || s.indexOf('squat') > -1 || s.indexOf('slide') > -1) return 'squat';
         if (s.indexOf('jump') > -1) return 'jump';
         return null;
     }

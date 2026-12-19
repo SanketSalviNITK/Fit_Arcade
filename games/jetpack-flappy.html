@@ -2,26 +2,45 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Jetpack Flappy Bird MVP</title>
+    <title>Jetpack Flappy</title>
     <script src="https://cdn.jsdelivr.net/npm/phaser@3.55.2/dist/phaser.min.js"></script>
     <style>
-        body { overflow: hidden; margin: 0; padding: 0; width: 100%; height: 100%;  margin: 0; background-color: #111; color: white; font-family: 'Courier New', Courier, monospace; display: flex; flex-direction: column; align-items: center; }
-        canvas { width: 100%; height: 100%; }
+        body {
+            overflow: hidden;
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #111;
+            color: white;
+            font-family: 'Courier New', Courier, monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        canvas {
+            image-rendering: pixelated;
+            box-shadow: 0 0 40px rgba(0, 240, 255, 0.35);
+            border: 4px solid #fff;
+        }
         #info { text-align: center; margin-top: 10px; }
         h2 { color: #00ffff; margin-bottom: 5px; }
     </style>
     <link rel="stylesheet" href="../css/game-frame.css">
     <script>
         window.MOTION_MAP = {
-            armsOverhead: { type: 'tap', code: 'Space', keyCode: 32, key: ' ' },
-            jump:         { type: 'tap', code: 'Space', keyCode: 32, key: ' ' }
+            armsOverhead: { type: 'tap',  code: 'Space',     keyCode: 32, key: ' ' },
+            jump:         { type: 'tap',  code: 'Space',     keyCode: 32, key: ' ' },
+            punchLeft:    { type: 'tap',  code: 'KeyF',      keyCode: 70, key: 'f' },
+            punchRight:   { type: 'tap',  code: 'KeyF',      keyCode: 70, key: 'f' },
+            squat:        { type: 'hold', code: 'ArrowDown', keyCode: 40, key: 'ArrowDown', state: 'isSquatting' }
         };
     </script>
     <script src="../js/motion-bridge.js"></script>
     <script src="../js/coach.js"></script>
+    <script src="../js/hero-sprites.js"></script>
 </head>
 <body>
-
     <script>
         class PlayScene extends Phaser.Scene {
             constructor() {
@@ -29,68 +48,89 @@
             }
 
             preload() {
-                this.load.spritesheet('jetpack_thrust', '../assets/sprites/jetpack/jetpack_hero.png', { frameWidth: 512, frameHeight: 512 });
-                this.load.spritesheet('jetpack_fall', '../assets/sprites/jetpack/jetpack_hero_fall.png', { frameWidth: 512, frameHeight: 512 });
-                this.load.image('jetpack_pipe', '../assets/sprites/jetpack/jetpack_pipe.png');
+                HeroSprites.preloadPhaser(this, '../assets/sprites/hero/');
+
                 this.load.image('jetpack_bg_sky', '../assets/sprites/jetpack/jetpack_bg_sky.png');
-                this.load.image('jetpack_bg_city', '../assets/sprites/jetpack/jetpack_bg_city.png');
+                this.load.image('jetpack_bg_city_clear', '../assets/sprites/jetpack/jetpack_bg_city_clear.png');
+                this.load.spritesheet('jetpack_pipe_anim', '../assets/sprites/jetpack/jetpack_pipe_anim.png', { frameWidth: 96, frameHeight: 256 });
+                this.load.spritesheet('train_orb_anim', '../assets/sprites/train/train_orb_anim.png', { frameWidth: 64, frameHeight: 64 });
+                this.load.spritesheet('cyber_drone_anim', '../assets/sprites/rooftop/cyber_drone_anim.png', { frameWidth: 128, frameHeight: 96 });
+
+                const g = this.make.graphics({ x: 0, y: 0, add: false });
+                g.fillStyle(0x00f0ff, 1);
+                g.fillRoundedRect(0, 0, 26, 8, 4);
+                g.fillStyle(0xffffff, 1);
+                g.fillRect(6, 2, 16, 4);
+                g.generateTexture('plasma_bolt', 26, 8);
+
+                g.clear();
+                g.fillStyle(0xffea00, 1);
+                g.fillCircle(4, 4, 4);
+                g.generateTexture('spark', 8, 8);
             }
 
             create() {
                 this.gameOver = false;
                 this.score = 0;
-                this.gameSpeed = 250; // Background scroll speed (paced for sustained arm flapping)
+                this.gameSpeed = 240;
+                this.baseSpawnDelay = 2600;
                 this.invulnerable = false;
+                this.lastGapCenterY = 300;
+                this.lastShotAt = 0;
 
-                // --- ENVIRONMENT ---
+                // --- ENVIRONMENT (Starry sky + cyber moon shine cleanly behind city!) ---
                 this.bgSky = this.add.tileSprite(400, 300, 800, 600, 'jetpack_bg_sky');
-                this.bgCity = this.add.tileSprite(400, 300, 800, 600, 'jetpack_bg_city');
+                this.bgCity = this.add.tileSprite(400, 340, 800, 600, 'jetpack_bg_city_clear');
 
                 // --- UI ---
-                this.scoreText = this.add.text(20, 20, 'Score: 0', { fontSize: '24px', fill: '#fff' }).setDepth(30);
+                this.scoreText = this.add.text(16, 16, 'SCORE: 0', {
+                    fontSize: '26px', fill: '#00f0ff', fontStyle: 'bold', stroke: '#090611', strokeThickness: 4
+                }).setDepth(30);
+                this.add.text(400, 584, 'THRUST: SPACE / ARMS UP  ·  DIVE: ↓  ·  BLASTER: F / PUNCH', {
+                    fontSize: '11px', fill: '#b8b2d0', backgroundColor: 'rgba(9,6,17,0.72)', padding: { x: 8, y: 2 }
+                }).setOrigin(0.5).setDepth(30);
 
                 // --- ANIMATIONS ---
-                this.anims.create({ key: 'anim_thrust', frames: this.anims.generateFrameNumbers('jetpack_thrust', { start: 0, end: 3 }), frameRate: 12, repeat: -1 });
-                this.anims.create({ key: 'anim_fall', frames: this.anims.generateFrameNumbers('jetpack_fall', { start: 0, end: 3 }), frameRate: 12, repeat: -1 });
+                HeroSprites.registerPhaserAnims(this, ['jetpack_thrust', 'jetpack_fall', 'hurt'], { prefix: 'hero_' });
+                this.anims.create({ key: 'pipe_pulse', frames: this.anims.generateFrameNumbers('jetpack_pipe_anim', { start: 0, end: 3 }), frameRate: 8, repeat: -1 });
+                this.anims.create({ key: 'orb_spin', frames: this.anims.generateFrameNumbers('train_orb_anim', { start: 0, end: 3 }), frameRate: 10, repeat: -1 });
+                this.anims.create({ key: 'drone_fly', frames: this.anims.generateFrameNumbers('cyber_drone_anim', { start: 0, end: 3 }), frameRate: 10, repeat: -1 });
 
-                // --- PLAYER ---
-                this.player = this.add.sprite(200, 300, 'jetpack_fall');
-                this.player.setDisplaySize(120, 120); // Scale down the 512x512 sprite
+                // --- PLAYER (16-bit Nova with Jetpack) ---
+                this.player = this.physics.add.sprite(200, 290, 'nova_hero').setScale(0.92);
                 this.player.setDepth(20);
-
-                // Enable Physics for Player
-                this.physics.add.existing(this.player);
-                // Center the hitbox within the 512x512 frame:
-                this.player.body.setSize(160, 260, true);
-                this.player.body.setGravityY(1000); // Strong gravity
+                this.player.body.setSize(52, 86);
+                this.player.body.setOffset(38, 22);
+                this.player.body.setGravityY(950);
                 this.player.body.setCollideWorldBounds(true);
+                this.player.anims.play('hero_jetpack_fall');
 
                 // --- GROUPS ---
-                this.obstacles = this.add.group();
-                this.orbs = this.add.group();
+                this.obstacles = this.physics.add.group();
+                this.orbs = this.physics.add.group();
+                this.drones = this.physics.add.group();
+                this.bolts = this.physics.add.group();
 
-                // Spawners
+                this.sparkEmitter = this.add.particles('spark').createEmitter({
+                    x: 0, y: 0,
+                    speed: { min: -240, max: 240 }, angle: { min: 0, max: 360 },
+                    scale: { start: 1.0, end: 0 }, blendMode: 'ADD', lifespan: 340,
+                    tint: [0x00f0ff, 0xffea00, 0xff007f], on: false
+                });
+
                 this.spawnTimer = this.time.addEvent({
-                    delay: 2600, // Skyscraper spacing (paced for real arm flapping)
+                    delay: this.baseSpawnDelay,
                     callback: this.spawnObstacle,
                     callbackScope: this,
                     loop: true
                 });
 
                 this.time.addEvent({
-                    delay: 250, // Orb trail every 0.25s
-                    callback: this.spawnOrb,
-                    callbackScope: this,
-                    loop: true
-                });
-
-                // Survival points
-                this.time.addEvent({
                     delay: 100,
                     callback: () => {
                         if (!this.gameOver) {
                             this.score += 1;
-                            this.scoreText.setText('Score: ' + this.score);
+                            this.scoreText.setText('SCORE: ' + this.score);
                         }
                     },
                     loop: true
@@ -99,173 +139,165 @@
                 // --- INPUT ---
                 this.cursors = this.input.keyboard.createCursorKeys();
                 this.spaceBar = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
-                if (window.Coach) this.time.delayedCall(700, () => window.Coach.cue('FLAP!', 'Raise your arms to fly'));
-                // Report score to the FIT-ARCADE hub HUD.
+                this.fireKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.F);
+
+                if (window.Coach) this.time.delayedCall(700, () => window.Coach.cue('ARMS UP!', 'Raise your arms to fly'));
                 this.time.addEvent({ delay: 250, loop: true, callback: () => { if (window.MotionBridge) window.MotionBridge.reportScore(this.score || 0); } });
 
-                // Fire Jetpack on just-down
                 this.input.keyboard.on('keydown-UP', this.fireJetpack, this);
                 this.input.keyboard.on('keydown-SPACE', this.fireJetpack, this);
+                this.input.keyboard.on('keydown-F', this.fireBlaster, this);
+            }
+
+            floatingText(x, y, msg, color) {
+                const t = this.add.text(x, y, msg, {
+                    fontSize: '16px', fill: color || '#ffffff', fontStyle: 'bold', stroke: '#090611', strokeThickness: 4
+                }).setOrigin(0.5).setDepth(35);
+                this.tweens.add({ targets: t, y: y - 44, alpha: 0, duration: 600, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
             }
 
             fireJetpack() {
                 if (this.gameOver) return;
-                // Upward velocity burst
-                this.player.body.setVelocityY(-400);
+                this.player.body.setVelocityY(-395);
+            }
 
-                // Visual thrust is now handled natively by the sprite animation in the update loop
+            fireBlaster() {
+                if (this.gameOver) return;
+                const now = this.time.now;
+                if (now - this.lastShotAt < 250) return;
+                this.lastShotAt = now;
+                const bolt = this.bolts.create(this.player.x + 42, this.player.y - 6, 'plasma_bolt').setDepth(18);
+                bolt.body.allowGravity = false;
+                bolt.setVelocityX(560);
             }
 
             spawnObstacle() {
                 if (this.gameOver) return;
+                const D = window.MOTION_DIFFICULTY || 1;
+                const gapHeight = 250;
+                const gapY = Phaser.Math.Between(65, 600 - gapHeight - 65);
+                this.lastGapCenterY = gapY + gapHeight / 2;
 
-                const D = window.MOTION_DIFFICULTY || 1; // hub-driven adaptive difficulty
-                let gapHeight = 250; // Very generous gap for fitness game
-                // Random Y position for the TOP of the gap
-                let gapY = Phaser.Math.Between(50, 600 - gapHeight - 50);
-
-                // Top Pillar
-                let topHeight = gapY;
-                let topPillar = this.add.tileSprite(850, topHeight / 2, 100, topHeight, 'jetpack_pipe');
-                topPillar.setFlipY(true); // Flip top pipe
-                topPillar.tileScaleX = 100 / 385;
-                topPillar.tileScaleY = 100 / 385;
-
-                // Bottom Pillar
-                let bottomHeight = 600 - (gapY + gapHeight);
-                let bottomPillar = this.add.tileSprite(850, 600 - (bottomHeight / 2), 100, bottomHeight, 'jetpack_pipe');
-                bottomPillar.tileScaleX = 100 / 385;
-                bottomPillar.tileScaleY = 100 / 385;
-
-                this.physics.add.existing(topPillar);
-                this.physics.add.existing(bottomPillar);
-
-                topPillar.body.setVelocityX(-this.gameSpeed * D);
-                bottomPillar.body.setVelocityX(-this.gameSpeed * D);
-
+                // Top animated cyberpunk pipe
+                const topH = gapY;
+                const topPillar = this.obstacles.create(860, topH / 2, 'jetpack_pipe_anim');
+                topPillar.setDisplaySize(96, Math.max(48, topH));
+                topPillar.setFlipY(true);
+                topPillar.anims.play('pipe_pulse');
+                topPillar.body.allowGravity = false;
                 topPillar.body.setImmovable(true);
-                topPillar.body.setAllowGravity(false);
-                bottomPillar.body.setImmovable(true);
-                bottomPillar.body.setAllowGravity(false);
+                topPillar.setVelocityX(-this.gameSpeed * D);
 
-                this.obstacles.add(topPillar);
-                this.obstacles.add(bottomPillar);
+                // Bottom animated cyberpunk pipe
+                const botH = 600 - (gapY + gapHeight);
+                const botPillar = this.obstacles.create(860, 600 - botH / 2, 'jetpack_pipe_anim');
+                botPillar.setDisplaySize(96, Math.max(48, botH));
+                botPillar.anims.play('pipe_pulse');
+                botPillar.body.allowGravity = false;
+                botPillar.body.setImmovable(true);
+                botPillar.setVelocityX(-this.gameSpeed * D);
+
+                // Spawn 3 safe golden orbs right through the open pipe gap (never inside solid pipes!)
+                for (let i = -1; i <= 1; i++) {
+                    const orb = this.orbs.create(860 + i * 70, this.lastGapCenterY + Math.sin(i) * 28, 'train_orb_anim');
+                    orb.setDisplaySize(34, 34).setDepth(15);
+                    orb.anims.play('orb_spin');
+                    orb.body.allowGravity = false;
+                    orb.setVelocityX(-this.gameSpeed * D);
+                }
+
+                // 45% chance to spawn an animated cyber-drone mid-way between pipe pairs (shoot with Punch!)
+                if (Math.random() < 0.45) {
+                    const droneY = Phaser.Math.Between(140, 460);
+                    const drone = this.drones.create(1140, droneY, 'cyber_drone_anim').setScale(0.65).setDepth(16);
+                    drone.anims.play('drone_fly');
+                    drone.body.allowGravity = false;
+                    drone.setVelocityX((-this.gameSpeed - 55) * D);
+                }
             }
 
-            spawnOrb() {
-                if (this.gameOver) return;
-
-                // Sine wave logic for Y position
-                // time.now / 1000 converts to seconds.
-                // We want a slow wave. 1 full wave every ~4 seconds.
-                let waveSpeed = this.time.now / 800;
-                let amplitude = 200; // How high/low the wave goes from center
-                let centerY = 300;
-
-                let orbY = centerY + Math.sin(waveSpeed) * amplitude;
-
-                let orb = this.add.circle(850, orbY, 12, 0xffd700);
-                orb.setStrokeStyle(2, 0xffaa00);
-                orb.setDepth(15);
-
-                this.physics.add.existing(orb);
-                orb.body.setVelocityX(-this.gameSpeed * (window.MOTION_DIFFICULTY || 1));
-                orb.body.setAllowGravity(false);
-
-                this.orbs.add(orb);
+            hitDrone(bolt, drone) {
+                bolt.destroy();
+                this.sparkEmitter.explode(24, drone.x, drone.y);
+                this.floatingText(drone.x, drone.y - 24, 'DRONE DOWN! +100', '#00f0ff');
+                drone.destroy();
+                this.score += 100;
+                this.scoreText.setText('SCORE: ' + this.score);
             }
 
             takeDamage() {
                 if (this.invulnerable) return;
-
                 this.score = Math.max(0, this.score - 50);
-                this.scoreText.setText('Score: ' + this.score);
+                this.scoreText.setText('SCORE: ' + this.score);
+                this.floatingText(this.player.x, this.player.y - 45, '-50', '#ff3b3b');
 
-                this.cameras.main.shake(200, 0.02);
-                this.cameras.main.flash(200, 255, 0, 0);
-
+                this.cameras.main.shake(180, 0.018);
+                this.cameras.main.flash(180, 255, 0, 0);
                 this.invulnerable = true;
 
-                // Invulnerability flicker
                 this.tweens.add({
-                    targets: this.player,
-                    alpha: 0.2,
-                    yoyo: true,
-                    repeat: 7,
-                    duration: 100,
-                    onComplete: () => {
-                        this.player.alpha = 1;
-                        this.invulnerable = false;
-                    }
+                    targets: this.player, alpha: 0.25, yoyo: true, repeat: 6, duration: 100,
+                    onComplete: () => { this.player.alpha = 1; this.invulnerable = false; }
                 });
             }
 
             collectOrb(player, orb) {
+                this.sparkEmitter.explode(10, orb.x, orb.y);
+                this.floatingText(orb.x, orb.y - 20, '+50', '#ffea00');
                 orb.destroy();
                 this.score += 50;
-                this.scoreText.setText('Score: ' + this.score);
-
-                let pop = this.add.circle(orb.x, orb.y, 20, 0xffffff);
-                pop.setDepth(20);
-                this.tweens.add({
-                    targets: pop,
-                    scale: 1.5,
-                    alpha: 0,
-                    duration: 200,
-                    onComplete: () => { pop.destroy(); }
-                });
+                this.scoreText.setText('SCORE: ' + this.score);
             }
 
             update(time, delta) {
-                if (this.gameOver) {
-                    if (Phaser.Input.Keyboard.JustDown(this.spaceBar)) this.scene.restart();
-                    return;
+                if (this.gameOver) return;
+
+                // Rhythmic vs Random spawn cadence (restores cleanly!)
+                if (this.spawnTimer) {
+                    const R = window.MOTION_RHYTHM;
+                    this.spawnTimer.delay = (R && R.mode === 'rhythmic' && R.beatMs) ? R.beatMs : this.baseSpawnDelay;
                 }
 
-                // Rhythmic mode: lock spawn cadence to the game's music beat.
-                if (this.spawnTimer && window.MOTION_RHYTHM && window.MOTION_RHYTHM.mode === 'rhythmic' && window.MOTION_RHYTHM.beatMs) {
-                    this.spawnTimer.delay = window.MOTION_RHYTHM.beatMs;
+                const D = window.MOTION_DIFFICULTY || 1;
+                this.bgSky.tilePositionX += (this.gameSpeed * 0.06) * D * (delta / 1000);
+                this.bgCity.tilePositionX += (this.gameSpeed * 0.22) * D * (delta / 1000);
+
+                // Optional dive assist when holding Down / Squat
+                if (this.cursors.down.isDown && this.player.body.velocity.y < 420) {
+                    this.player.body.setVelocityY(this.player.body.velocity.y + 24);
                 }
 
-                // Scroll background cityscape slowly
-                this.bgSky.tilePositionX += (this.gameSpeed * 0.05) * (delta / 1000);
-                this.bgCity.tilePositionX += (this.gameSpeed * 0.2) * (delta / 1000);
-
-                // Update Animation based on vertical velocity
                 if (this.player.body.velocity.y < 0) {
-                    if (this.player.anims.currentAnim?.key !== 'anim_thrust') {
-                        this.player.anims.play('anim_thrust', true);
-                    }
+                    if (this.player.anims.currentAnim?.key !== 'hero_jetpack_thrust') this.player.anims.play('hero_jetpack_thrust', true);
                 } else {
-                    if (this.player.anims.currentAnim?.key !== 'anim_fall') {
-                        this.player.anims.play('anim_fall', true);
-                    }
+                    if (this.player.anims.currentAnim?.key !== 'hero_jetpack_fall') this.player.anims.play('hero_jetpack_fall', true);
                 }
 
-                // Rotate player slightly based on velocity
-                this.player.setRotation(this.player.body.velocity.y * 0.001);
+                this.player.setRotation(Phaser.Math.Clamp(this.player.body.velocity.y * 0.0008, -0.35, 0.35));
 
-                // Check Collisions
                 this.physics.overlap(this.player, this.orbs, this.collectOrb, null, this);
-
+                this.physics.overlap(this.bolts, this.drones, this.hitDrone, null, this);
                 if (!this.invulnerable) {
                     this.physics.overlap(this.player, this.obstacles, this.takeDamage, null, this);
+                    this.physics.overlap(this.player, this.drones, (p, d) => { d.destroy(); this.takeDamage(); }, null, this);
                 }
 
-                // Clean up off-screen objects
-                this.obstacles.getChildren().forEach(obs => {
-                    if (obs.x < -100) obs.destroy();
+                this.obstacles.getChildren().forEach(o => { o.setVelocityX(-this.gameSpeed * D); if (o.x < -120) o.destroy(); });
+                this.orbs.getChildren().forEach(o => { o.setVelocityX(-this.gameSpeed * D); if (o.x < -80) o.destroy(); });
+                this.drones.getChildren().forEach(d => {
+                    d.setVelocityX((-this.gameSpeed - 55) * D);
+                    if (!d.coached && d.x < 640 && d.x > 400) {
+                        d.coached = true;
+                        if (window.Coach) window.Coach.cue('PUNCH TO BLAST!', 'Punch');
+                    }
+                    if (d.x < -120) d.destroy();
                 });
-                this.orbs.getChildren().forEach(orb => {
-                    if (orb.x < -100) orb.destroy();
-                });
+                this.bolts.getChildren().forEach(b => { if (b.x > 860) b.destroy(); });
 
-                // Floor/Ceiling collision
-                if (this.player.y > 580 || this.player.y < 20) {
+                if (this.player.y > 576 || this.player.y < 24) {
                     this.takeDamage();
-                    // Bounce off slightly so they don't instadie all 3 lives
-                    if (this.player.y > 580) this.player.body.setVelocityY(-500);
-                    if (this.player.y < 20) this.player.body.setVelocityY(200);
+                    if (this.player.y > 576) this.player.body.setVelocityY(-460);
+                    if (this.player.y < 24) this.player.body.setVelocityY(180);
                 }
             }
         }
@@ -274,6 +306,7 @@
             type: Phaser.AUTO,
             width: 800,
             height: 600,
+            pixelArt: true,
             parent: document.body,
             physics: {
                 default: 'arcade',

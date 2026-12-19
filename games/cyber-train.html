@@ -2,11 +2,27 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Cyber-Train Crawl MVP</title>
+    <title>Cyber-Train Crawl</title>
     <script src="https://cdn.jsdelivr.net/npm/phaser@3.55.2/dist/phaser.min.js"></script>
     <style>
-        body { overflow: hidden; margin: 0; padding: 0; width: 100%; height: 100%;  margin: 0; background-color: #111; color: white; font-family: 'Courier New', Courier, monospace; display: flex; flex-direction: column; align-items: center; }
-        canvas { width: 100%; height: 100%; }
+        body {
+            overflow: hidden;
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #111;
+            color: white;
+            font-family: 'Courier New', Courier, monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        canvas {
+            image-rendering: pixelated;
+            box-shadow: 0 0 40px rgba(255, 60, 80, 0.35);
+            border: 4px solid #fff;
+        }
         #info { text-align: center; margin-top: 10px; }
         h2 { color: #ff3333; margin-bottom: 5px; }
     </style>
@@ -14,14 +30,15 @@
     <script>
         window.MOTION_MAP = {
             pushup:     { type: 'hold', code: 'Space',     keyCode: 32, key: ' ',         state: 'isPushingFront' },
-            wideStance: { type: 'hold', code: 'ArrowDown', keyCode: 40, key: 'ArrowDown', state: 'isWideStance' }
+            wideStance: { type: 'hold', code: 'ArrowDown', keyCode: 40, key: 'ArrowDown', state: 'isWideStance' },
+            squat:      { type: 'hold', code: 'ArrowDown', keyCode: 40, key: 'ArrowDown', state: 'isSquatting' }
         };
     </script>
     <script src="../js/motion-bridge.js"></script>
     <script src="../js/coach.js"></script>
+    <script src="../js/hero-sprites.js"></script>
 </head>
 <body>
-
     <script>
         class PlayScene extends Phaser.Scene {
             constructor() {
@@ -29,12 +46,11 @@
             }
 
             preload() {
-                this.load.spritesheet('hero_crawl', '../assets/sprites/train/train_crawl_sheet.png', { frameWidth: 128, frameHeight: 128 });
-                this.load.spritesheet('hero_jump', '../assets/sprites/train/train_jump_sheet.png', { frameWidth: 128, frameHeight: 128 });
-                this.load.spritesheet('hero_flat', '../assets/sprites/train/train_flat_sheet.png', { frameWidth: 128, frameHeight: 128 });
-                this.load.image('train_beam', '../assets/sprites/train/train_beam.png');
-                this.load.image('train_wire', '../assets/sprites/train/train_wire.png');
-                this.load.image('train_orb', '../assets/sprites/train/train_orb.png');
+                HeroSprites.preloadPhaser(this, '../assets/sprites/hero/');
+
+                this.load.spritesheet('train_beam_anim', '../assets/sprites/train/train_beam_anim.png', { frameWidth: 80, frameHeight: 184 });
+                this.load.spritesheet('train_wire_anim', '../assets/sprites/train/train_wire_anim.png', { frameWidth: 80, frameHeight: 160 });
+                this.load.spritesheet('train_orb_anim', '../assets/sprites/train/train_orb_anim.png', { frameWidth: 64, frameHeight: 64 });
                 this.load.image('tunnel_wall', '../assets/sprites/train/train_bg_tunnel.png');
                 this.load.image('train_roof', '../assets/sprites/train/train_roof.png');
             }
@@ -43,119 +59,105 @@
                 this.gameOver = false;
                 this.score = 0;
                 this.invulnerable = false;
-
-                // Parallax Speeds (Pixels per second)
-                // World moves Left->Right relative to Player
-                this.tunnelSpeed = 430; // paced so a real push-up / squat has time to happen
-                this.roofSpeed = 150;   // Train roof slides by slowly (crawl speed)
+                this.tunnelSpeed = 430;
+                this.roofSpeed = 150;
+                this.baseSpawnDelay = 2000;
+                this.playerY = 456;
 
                 // --- ENVIRONMENT ---
+                this.tunnelBg = this.add.tileSprite(400, 225, 800, 450, 'tunnel_wall').setTint(0x5a5a72);
+                this.roofBg = this.add.tileSprite(400, 450, 800, 370, 'train_roof').setOrigin(0.5, 0).setTint(0xb0b0c4);
+                this.cameras.main.setBackgroundColor('#111118');
 
-                // Tunnel Ceiling                // Parallax Backgrounds
-                this.tunnelBg = this.add.tileSprite(400, 225, 800, 450, 'tunnel_wall');
-                this.tunnelBg.setTint(0x555555); // Darken the background to make foreground pop
-                this.roofBg = this.add.tileSprite(400, 450, 800, 370, 'train_roof');
-                this.roofBg.setOrigin(0.5, 0); // Align the top of the image to y=450
-                this.roofBg.setTint(0xaaaaaa); // Make it slightly darker but keep colors
-
-                // Add a solid black backdrop behind everything just in case
-                this.cameras.main.setBackgroundColor('#111111');
-
-                // Keep some scrolling lines for extra speed illusion
                 this.roofLines = [];
                 this.ceilLines = [];
                 for (let i = 0; i < 5; i++) {
-                    let rLine = this.add.rectangle(i * 200, 470, 100, 5, 0x000000);
-                    rLine.setAlpha(0.5);
-                    let cLine = this.add.rectangle(i * 200 + 100, 130, 100, 5, 0x000000);
-                    cLine.setAlpha(0.5);
+                    const rLine = this.add.rectangle(i * 200, 470, 100, 4, 0x00f0ff, 0.25);
+                    const cLine = this.add.rectangle(i * 200 + 100, 130, 100, 4, 0xff007f, 0.25);
                     this.roofLines.push(rLine);
                     this.ceilLines.push(cLine);
                 }
 
                 // --- UI ---
-                this.scoreText = this.add.text(20, 160, 'Score: 0', { fontSize: '24px', fill: '#fff' }).setDepth(20);
+                this.scoreText = this.add.text(16, 16, 'SCORE: 0', {
+                    fontSize: '26px', fill: '#00f0ff', fontStyle: 'bold', stroke: '#090611', strokeThickness: 4
+                }).setDepth(20);
+                this.stateText = this.add.text(400, 560, 'STATE: CRAWLING', {
+                    fontSize: '18px', fill: '#b8b2d0', fontStyle: 'bold', stroke: '#090611', strokeThickness: 4
+                }).setOrigin(0.5).setDepth(20);
+                this.add.text(400, 586, 'HIGH PLANK (OVER WIRE): HOLD SPACE / ↑  ·  FLATTEN (UNDER BEAM): HOLD ↓', {
+                    fontSize: '11px', fill: '#b8b2d0', backgroundColor: 'rgba(9,6,17,0.72)', padding: { x: 8, y: 2 }
+                }).setOrigin(0.5).setDepth(20);
 
-                this.stateText = this.add.text(400, 580, 'STATE: NEUTRAL', { fontSize: '24px', fill: '#aaaaaa' }).setOrigin(0.5).setDepth(20);
+                // --- ANIMATIONS ---
+                HeroSprites.registerPhaserAnims(this, ['crawl_train', 'plank_pushup', 'flatten_train', 'hurt'], { prefix: 'hero_' });
+                this.anims.create({ key: 'beam_flash', frames: this.anims.generateFrameNumbers('train_beam_anim', { start: 0, end: 3 }), frameRate: 8, repeat: -1 });
+                this.anims.create({ key: 'wire_zap', frames: this.anims.generateFrameNumbers('train_wire_anim', { start: 0, end: 3 }), frameRate: 14, repeat: -1 });
+                this.anims.create({ key: 'orb_spin', frames: this.anims.generateFrameNumbers('train_orb_anim', { start: 0, end: 3 }), frameRate: 10, repeat: -1 });
 
-                // --- PLAYER ---
+                // --- PLAYER (16-bit Nova facing left into oncoming tunnel hazards) ---
                 this.playerState = 'neutral';
-
-                // Animations
-                this.anims.create({ key: 'anim_crawl', frames: this.anims.generateFrameNumbers('hero_crawl', { start: 0, end: 3 }), frameRate: 10, repeat: -1 });
-                this.anims.create({ key: 'anim_jump', frames: this.anims.generateFrameNumbers('hero_jump', { start: 0, end: 3 }), frameRate: 10, repeat: -1 });
-                this.anims.create({ key: 'anim_flat', frames: this.anims.generateFrameNumbers('hero_flat', { start: 0, end: 3 }), frameRate: 10, repeat: 0 });
-                this.anims.create({ key: 'anim_unflat', frames: this.anims.generateFrameNumbers('hero_flat', { start: 3, end: 0 }), frameRate: 10, repeat: 0 });
-
-                this.player = this.add.sprite(600, 450, 'hero_crawl');
+                this.player = this.add.sprite(600, 456, 'nova_hero');
                 this.player.setOrigin(0.5, 1);
-                this.player.setScale(1.2);
+                this.player.setScale(1.22);
                 this.player.setDepth(10);
                 this.player.setFlipX(true);
-                this.player.anims.play('anim_crawl', true);
+                this.player.anims.play('hero_crawl_train', true);
 
-                this.lastPlayerState = 'neutral';
-                this.isUnflattening = false;
-
-                // --- ITEMS & PATTERNS ---
+                // --- PATTERNS ---
                 this.obstacles = this.add.group();
-
-                // 0 = Low Wire, 1 = High Beam, 2 = OrbHigh, 3 = OrbMid, 4 = OrbLow
                 this.patterns = [
-                    // Pattern A: The Full Rep (Up -> Down -> Rest)
-                    [0, 1, 3],
-                    // Pattern B: The Endurance Hold (Down -> Hold Down -> Down)
-                    [1, 4, 1],
-                    // Pattern C: The High Plank (Up -> Hold Up)
-                    [0, 2]
+                    [0, 1, 3], // Low Wire -> High Beam -> Mid Orb
+                    [1, 4, 1], // High Beam -> Low Orb -> High Beam
+                    [0, 2]     // Low Wire -> High Orb (hold high plank!)
                 ];
-
                 this.currentPattern = null;
                 this.currentWaveIndex = 0;
 
                 this.spawnTimer = this.time.addEvent({
-                    delay: 2000, // Spawn every 2s so a real push-up/squat + recovery fits
+                    delay: this.baseSpawnDelay,
                     callback: this.processWave,
                     callbackScope: this,
                     loop: true
                 });
 
-                // Survival points
                 this.time.addEvent({
                     delay: 100,
                     callback: () => {
                         if (!this.gameOver) {
                             this.score += 1;
-                            this.scoreText.setText('Score: ' + this.score);
+                            this.scoreText.setText('SCORE: ' + this.score);
                         }
                     },
                     loop: true
                 });
 
-                // --- INPUT ---
                 this.cursors = this.input.keyboard.createCursorKeys();
                 this.spaceBar = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
-                // Report score to the FIT-ARCADE hub HUD.
                 this.time.addEvent({ delay: 250, loop: true, callback: () => { if (window.MotionBridge) window.MotionBridge.reportScore(this.score || 0); } });
+            }
+
+            floatingText(x, y, msg, color) {
+                const t = this.add.text(x, y, msg, {
+                    fontSize: '16px', fill: color || '#ffffff', fontStyle: 'bold', stroke: '#090611', strokeThickness: 4
+                }).setOrigin(0.5).setDepth(25);
+                this.tweens.add({
+                    targets: t, y: y - 48, alpha: 0, duration: 650, ease: 'Cubic.easeOut',
+                    onComplete: () => t.destroy()
+                });
             }
 
             processWave() {
                 if (this.gameOver) return;
-
                 if (!this.currentPattern) {
                     this.currentPattern = Phaser.Utils.Array.GetRandom(this.patterns);
                     this.currentWaveIndex = 0;
-                    return; // Pause for a beat before starting a new pattern
+                    return;
                 }
-
-                let waveItem = this.currentPattern[this.currentWaveIndex];
+                const waveItem = this.currentPattern[this.currentWaveIndex];
                 this.spawnSpecificItem(waveItem);
-
                 this.currentWaveIndex++;
-
-                if (this.currentWaveIndex >= this.currentPattern.length) {
-                    this.currentPattern = null;
-                }
+                if (this.currentWaveIndex >= this.currentPattern.length) this.currentPattern = null;
             }
 
             spawnSpecificItem(typeIndex) {
@@ -163,30 +165,23 @@
                 let isOrb = false;
 
                 if (typeIndex === 1) { // High Beam
-                    let height = (425 - 150) * 0.9;
-                    let yPos = 150 + (height / 2);
-                    obs = this.add.sprite(-50, yPos, 'train_beam');
-                    obs.setDisplaySize(60, height);
+                    const height = 248;
+                    obs = this.add.sprite(-50, 145 + height / 2, 'train_beam_anim');
+                    obs.setDisplaySize(76, height);
+                    obs.anims.play('beam_flash');
                     obs.obsType = 'high';
-                } else if (typeIndex === 0) { // Low Wire
-                    let height = 50;
-                    let yPos = 450 - (height / 2);
-                    obs = this.add.sprite(-50, yPos, 'train_wire');
-                    obs.setDisplaySize(80, height);
+                } else if (typeIndex === 0) { // Low Electrified Wire
+                    obs = this.add.sprite(-50, 412, 'train_wire_anim');
+                    obs.setDisplaySize(54, 88);
+                    obs.anims.play('wire_zap');
                     obs.obsType = 'low';
                 } else {
                     isOrb = true;
-                    let yPos;
-                    if (typeIndex === 2) yPos = 375; // orbHigh (Pushed-Up)
-                    else if (typeIndex === 3) yPos = 430; // orbMid (Neutral) -- slightly adjusted to 430 to match player neutral y
-                    else if (typeIndex === 4) yPos = 445; // orbLow (Flat) -- matched to flat player
-
-                    obs = this.add.sprite(-50, yPos, 'train_orb');
-                    obs.setDisplaySize(30, 30);
-
-                    if (typeIndex === 2) obs.obsType = 'orbHigh';
-                    else if (typeIndex === 3) obs.obsType = 'orbMid';
-                    else if (typeIndex === 4) obs.obsType = 'orbLow';
+                    const yPos = typeIndex === 2 ? 355 : typeIndex === 3 ? 418 : 440;
+                    obs = this.add.sprite(-50, yPos, 'train_orb_anim');
+                    obs.setDisplaySize(38, 38);
+                    obs.anims.play('orb_spin');
+                    obs.obsType = typeIndex === 2 ? 'orbHigh' : typeIndex === 3 ? 'orbMid' : 'orbLow';
                 }
 
                 obs.setDepth(15);
@@ -194,193 +189,121 @@
                 obs.isOrb = isOrb;
 
                 this.physics.add.existing(obs);
-                obs.body.setVelocityX(this.tunnelSpeed * (window.MOTION_DIFFICULTY || 1)); // Fast! (hub-driven difficulty)
-
+                obs.body.setVelocityX(this.tunnelSpeed * (window.MOTION_DIFFICULTY || 1));
                 this.obstacles.add(obs);
             }
 
             collectOrb(x, y) {
                 this.score += 50;
-                this.scoreText.setText('Score: ' + this.score);
-
-                let pop = this.add.circle(x, y, 20, 0xffffff);
-                pop.setDepth(20);
-                this.tweens.add({
-                    targets: pop,
-                    scale: 2.0,
-                    alpha: 0,
-                    duration: 200,
-                    onComplete: () => { pop.destroy(); }
-                });
+                this.scoreText.setText('SCORE: ' + this.score);
+                this.floatingText(x, y - 24, '+50', '#ffea00');
+                const pop = this.add.circle(x, y, 18, 0xffea00, 0.85).setDepth(20);
+                this.tweens.add({ targets: pop, scale: 2.0, alpha: 0, duration: 220, onComplete: () => pop.destroy() });
             }
 
             takeDamage() {
                 if (this.invulnerable) return;
-
                 this.score = Math.max(0, this.score - 50);
-                this.scoreText.setText('Score: ' + this.score);
+                this.scoreText.setText('SCORE: ' + this.score);
+                this.floatingText(this.player.x, this.player.y - 80, '-50', '#ff3b3b');
 
                 this.cameras.main.shake(200, 0.02);
-                this.cameras.main.flash(200, 255, 0, 0);
-
+                this.cameras.main.flash(180, 255, 0, 0);
                 this.invulnerable = true;
 
                 this.tweens.add({
-                    targets: this.player,
-                    alpha: 0.2,
-                    yoyo: true,
-                    repeat: 7,
-                    duration: 100,
-                    onComplete: () => {
-                        this.player.alpha = 1;
-                        this.invulnerable = false;
-                    }
+                    targets: this.player, alpha: 0.25, yoyo: true, repeat: 6, duration: 100,
+                    onComplete: () => { this.player.alpha = 1; this.invulnerable = false; }
                 });
             }
 
             update(time, delta) {
-                if (this.gameOver) {
-                    if (Phaser.Input.Keyboard.JustDown(this.spaceBar)) this.scene.restart();
-                    return;
+                if (this.gameOver) return;
+
+                // Rhythmic vs Random spawn cadence (restores baseSpawnDelay cleanly)
+                if (this.spawnTimer) {
+                    const R = window.MOTION_RHYTHM;
+                    this.spawnTimer.delay = (R && R.mode === 'rhythmic' && R.beatMs) ? R.beatMs : this.baseSpawnDelay;
                 }
 
-                // Rhythmic mode: lock spawn cadence to the game's music beat.
-                if (this.spawnTimer && window.MOTION_RHYTHM && window.MOTION_RHYTHM.mode === 'rhythmic' && window.MOTION_RHYTHM.beatMs) {
-                    this.spawnTimer.delay = window.MOTION_RHYTHM.beatMs;
-                }
-
-                const D = window.MOTION_DIFFICULTY || 1; // hub-driven adaptive difficulty
-
-                // Parallax background scrolling (Left to Right relative to player facing left)
+                const D = window.MOTION_DIFFICULTY || 1;
                 this.tunnelBg.tilePositionX -= this.tunnelSpeed * D * (delta / 1000);
-                this.roofBg.tilePositionX -= this.roofSpeed * (delta / 1000);
+                this.roofBg.tilePositionX -= this.roofSpeed * D * (delta / 1000);
 
-                for (let rLine of this.roofLines) {
-                    rLine.x -= this.roofSpeed * (delta / 1000);
+                for (const rLine of this.roofLines) {
+                    rLine.x -= this.roofSpeed * D * (delta / 1000);
                     if (rLine.x < -100) rLine.x = 900;
                 }
-                for (let cLine of this.ceilLines) {
+                for (const cLine of this.ceilLines) {
                     cLine.x -= this.tunnelSpeed * D * (delta / 1000);
                     if (cLine.x < -100) cLine.x = 900;
                 }
 
-                // 3-State Input Logic
-                if (this.cursors.down.isDown) {
+                // True holdable 3-state control: hold Space/Up for high plank over wires, hold Down to flatten!
+                const holdFlat = this.cursors.down.isDown || !!(window.poseDetector && (window.poseDetector.posture.isWideStance || window.poseDetector.posture.isSquatting));
+                const holdUp = this.spaceBar.isDown || this.cursors.up.isDown || !!(window.poseDetector && window.poseDetector.posture.isPushingFront);
+
+                if (holdFlat) {
                     this.playerState = 'flat';
-                    if (this.isJumping) {
-                        this.tweens.killTweensOf(this.player);
-                        this.isJumping = false;
-                    }
-                } else if (!this.isJumping && (Phaser.Input.Keyboard.JustDown(this.cursors.up) || Phaser.Input.Keyboard.JustDown(this.spaceBar))) {
+                } else if (holdUp) {
                     this.playerState = 'up';
-                    this.isJumping = true;
-                    this.tweens.add({
-                        targets: this.player,
-                        y: 300,
-                        duration: 350,
-                        yoyo: true,
-                        ease: 'Sine.easeInOut',
-                        onComplete: () => {
-                            this.isJumping = false;
-                        }
-                    });
-                } else if (!this.isJumping) {
+                } else {
                     this.playerState = 'neutral';
                 }
 
-                // Update Player Visuals and Hitbox logic based on state
+                // Smoothly lerp vertical lift for high plank over wires
+                const targetY = this.playerState === 'up' ? 378 : 456;
+                this.playerY += (targetY - this.playerY) * Math.min(1, delta * 0.018);
+                this.player.y = this.playerY;
+
                 if (this.playerState === 'flat') {
-                    // Flat / Ducking (Slide/Sleep)
-                    this.player.setScale(1.2, 1.2);
-                    this.player.y = 480; // Offset by 30 to account for padding at bottom of flat sprite
-                    if (this.player.anims.currentAnim && this.player.anims.currentAnim.key !== 'anim_flat') {
-                        this.player.anims.play('anim_flat', true);
-                    }
-                    this.isUnflattening = false; // Interrupt unflattening if we go back flat
-                    this.stateText.setText('STATE: FLATTENED (Safe from High Beams)');
-                    this.stateText.setFill('#00ff00');
+                    if (this.player.anims.currentAnim?.key !== 'hero_flatten_train') this.player.anims.play('hero_flatten_train', true);
+                    this.stateText.setText('STATE: FLATTENED (Safe from High Beams)').setFill('#39ff14');
                 } else if (this.playerState === 'up') {
-                    // Jump (Diving)
-                    this.player.setScale(1.2, 1.2);
-                    // Tween controls y coordinate now
-                    this.player.anims.play('anim_jump', true);
-                    this.isUnflattening = false;
-                    this.stateText.setText('STATE: PUSHED-UP (Safe from Low Wires)');
-                    this.stateText.setFill('#00ff00');
+                    if (this.player.anims.currentAnim?.key !== 'hero_plank_pushup') this.player.anims.play('hero_plank_pushup', true);
+                    this.stateText.setText('STATE: HIGH PLANK (Safe from Low Wires)').setFill('#00f0ff');
                 } else {
-                    // Neutral Crawling
-                    this.player.setScale(1.2, 1.2);
-                    this.player.y = 450;
-
-                    if (this.lastPlayerState === 'flat') {
-                        this.isUnflattening = true;
-                        this.player.anims.play('anim_unflat', true);
-                    }
-
-                    if (this.isUnflattening) {
-                        if (this.player.anims.currentAnim && this.player.anims.currentAnim.key === 'anim_unflat' && this.player.anims.getProgress() === 1) {
-                            this.isUnflattening = false;
-                            this.player.anims.play('anim_crawl', true);
-                        } else {
-                            if (this.player.anims.currentAnim && this.player.anims.currentAnim.key !== 'anim_unflat') {
-                                this.player.anims.play('anim_unflat', true);
-                            }
-                        }
-                    } else {
-                        this.player.anims.play('anim_crawl', true);
-                    }
-
-                    this.stateText.setText('STATE: NEUTRAL (VULNERABLE!)');
-                    this.stateText.setFill('#ff0000');
+                    if (this.player.anims.currentAnim?.key !== 'hero_crawl_train') this.player.anims.play('hero_crawl_train', true);
+                    this.stateText.setText('STATE: CRAWLING').setFill('#ffea00');
                 }
 
-                this.lastPlayerState = this.playerState;
+                this.obstacles.getChildren().slice().forEach(obs => {
+                    if (!obs.active) return;
+                    obs.body.setVelocityX(this.tunnelSpeed * D);
+                    if (obs.x > 900) { obs.destroy(); return; }
 
-                // Collision Detection
-                this.obstacles.getChildren().forEach(obs => {
-                    // Clean up (off right side of screen)
-                    if (obs.x > 900) {
-                        obs.destroy();
-                    }
-
-                    // Coach cue as a hazard approaches (before the player's X plane).
-                    if (!obs.coached && obs.isActiveObstacle && obs.x > 360 && obs.x < 500) {
+                    if (!obs.coached && obs.isActiveObstacle && obs.x > 330 && obs.x < 480) {
                         obs.coached = true;
                         if (window.Coach) {
-                            if (obs.obsType === 'high') window.Coach.cue('DUCK!', 'Flatten');
+                            if (obs.obsType === 'high') window.Coach.cue('WIDE STANCE!', 'Wide stance');
                             else if (obs.obsType === 'low') window.Coach.cue('PUSH UP!', 'Push up');
                         }
                     }
 
-                    // Check if passing player's X plane (player X is 600)
                     if (obs.isActiveObstacle && obs.x > 550 && obs.x < 650) {
-                        obs.isActiveObstacle = false; // Prevent multi-hit
-
+                        obs.isActiveObstacle = false;
                         let hit = false;
                         let collect = false;
 
-                        if (obs.obsType === 'high' && this.playerState !== 'flat') {
-                            hit = true;
-                        } else if (obs.obsType === 'low' && this.playerState !== 'up') {
-                            hit = true;
-                        } else if (obs.obsType === 'orbHigh' && this.playerState === 'up') {
-                            collect = true;
-                        } else if (obs.obsType === 'orbMid' && this.playerState === 'neutral') {
-                            collect = true;
-                        } else if (obs.obsType === 'orbLow' && this.playerState === 'flat') {
-                            collect = true;
-                        }
+                        if (obs.obsType === 'high' && this.playerState !== 'flat') hit = true;
+                        else if (obs.obsType === 'low' && this.playerState !== 'up') hit = true;
+                        else if (obs.obsType === 'orbHigh' && this.playerState === 'up') collect = true;
+                        else if (obs.obsType === 'orbMid' && this.playerState === 'neutral') collect = true;
+                        else if (obs.obsType === 'orbLow' && this.playerState === 'flat') collect = true;
 
                         if (hit) {
-                            obs.setTint(0xff0000);
+                            obs.setTint(0xff3b3b);
                             this.takeDamage();
                         } else if (collect) {
                             obs.setVisible(false);
                             this.collectOrb(obs.x, obs.y);
                         } else if (!obs.isOrb) {
-                            obs.setTint(0x00ff00); // Safe dodge indicator
+                            obs.setTint(0x39ff14);
+                            this.score += 25;
+                            this.scoreText.setText('SCORE: ' + this.score);
+                            this.floatingText(this.player.x, this.player.y - 85, 'CLEAR! +25', '#39ff14');
                         } else {
-                            obs.setAlpha(0.2); // Missed orb indicator
+                            obs.setAlpha(0.25);
                         }
                     }
                 });
@@ -391,6 +314,7 @@
             type: Phaser.AUTO,
             width: 800,
             height: 600,
+            pixelArt: true,
             parent: document.body,
             physics: {
                 default: 'arcade',

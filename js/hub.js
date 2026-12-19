@@ -127,10 +127,10 @@ const GAME_META = {
         target: 'Chest · Core & Legs',
         banner: 'assets/sprites/train/train_bg_tunnel.png',
         accent: '#ff6a00',
-        desc: 'Hold a high plank over live floor wires and drop low under strobing tunnel girders atop a speeding metro.',
+        desc: 'Launch into a Superman Push-Up over live floor wires and flatten low under strobing tunnel girders atop a speeding metro.',
         controls: [
-            { action: 'High Plank',  short: 'Plank', move: 'Push-Up / Arms Up',   key: 'SPACE HOLD' },
-            { action: 'Flatten Low', short: 'Squat', move: 'Squat / Wide Stance', key: '↓ HOLD' }
+            { action: 'Superman Push-Up', short: 'Superman', move: 'Push-Up / Arms Up',   key: 'SPACE' },
+            { action: 'Flatten Low',      short: 'Squat',    move: 'Squat / Wide Stance', key: '↓ HOLD' }
         ]
     },
     'games/jetpack-flappy.html': {

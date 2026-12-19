@@ -87,7 +87,8 @@
                 // --- REGISTER ANIMATIONS ---
                 HeroSprites.registerPhaserAnims(this, ['climb', 'guard', 'hurt'], { prefix: 'hero_' });
                 const climbStart = HeroSprites.frameRange('climb').start;
-                this.anims.create({ key: 'hero_cling', frames: [{ key: 'nova_hero', frame: climbStart }], frameRate: 1, repeat: -1 });
+                // Frame 1 has both hands raised evenly at bar height for a true two-handed pipe hang
+                this.anims.create({ key: 'hero_cling', frames: [{ key: 'nova_hero', frame: climbStart + 1 }], frameRate: 1, repeat: -1 });
                 this.anims.create({ key: 'hero_leap', frames: [{ key: 'nova_hero', frame: climbStart + 3 }], frameRate: 6, repeat: -1 });
 
                 this.anims.create({ key: 'handhold_pulse', frames: this.anims.generateFrameNumbers('handhold_anim', { start: 0, end: 3 }), frameRate: 8, repeat: -1 });
@@ -108,20 +109,21 @@
                     callbackScope: this
                 });
 
-                // --- PLAYER (16-bit Nova back view, zero baked rope!) ---
-                this.player = this.physics.add.sprite(275, 80, 'nova_hero').setScale(0.92);
+                // --- PLAYER (16-bit Nova hanging by her hands below each horizontal pipe) ---
+                this.player = this.physics.add.sprite(278, 230, 'nova_hero').setScale(0.92);
                 this.player.setGravityY(1200);
                 this.player.setDepth(5);
-                this.player.body.setSize(52, 102);
-                this.player.body.setOffset(38, 16);
+                // Hand-grip hitbox at raised fingertips/palms (y=2..26 in 128px frame) so knuckles wrap the bar and head/body hang below
+                this.player.body.setSize(52, 24);
+                this.player.body.setOffset(38, 2);
 
-                this.guardShield = this.add.ellipse(275, 80, 96, 108, 0x00f0ff, 0.22).setDepth(7).setVisible(false);
+                this.guardShield = this.add.ellipse(278, 230, 96, 108, 0x00f0ff, 0.22).setDepth(7).setVisible(false);
                 this.guardShield.setStrokeStyle(3, 0x00f0ff, 0.9);
 
                 this.physics.add.collider(this.player, this.leftWall);
                 this.physics.add.collider(this.player, this.rightWall);
                 this.physics.add.collider(this.player, this.handholds, null, (player, handhold) => {
-                    return player.body.velocity.y > 0 && player.body.bottom <= handhold.body.top + 18;
+                    return player.body.velocity.y > 0 && player.body.bottom <= handhold.body.top + 24;
                 }, this);
                 this.physics.add.overlap(this.player, this.debris, this.hitDebris, null, this);
 
@@ -177,13 +179,14 @@
             spawnHandhold(side, yOffset) {
                 const x = side === 'left' ? 278 : 522;
                 const y = yOffset !== undefined ? yOffset : -50;
-                const handhold = this.handholds.create(x, y, 'handhold_anim').setScale(0.62);
+                const handhold = this.handholds.create(x, y, 'handhold_anim').setScale(0.62).setDepth(4);
                 handhold.anims.play('handhold_pulse');
                 if (side === 'right') handhold.setFlipX(true);
                 handhold.setVelocityY(this.climbSpeed * (window.MOTION_DIFFICULTY || 1));
                 handhold.setImmovable(true);
                 handhold.body.allowGravity = false;
-                handhold.body.setSize(108, 34).setOffset(10, 18);
+                // Align top grip edge with the pipe shaft center so Nova's fists wrap right around the bar
+                handhold.body.setSize(108, 20).setOffset(10, 36);
                 handhold.body.checkCollision.down = false;
                 handhold.body.checkCollision.left = false;
                 handhold.body.checkCollision.right = false;
@@ -224,20 +227,20 @@
                 this.isGuarding = this.guardKey.isDown || !!(window.poseDetector && window.poseDetector.posture.isGuarding);
                 this.guardShield.setPosition(this.player.x, this.player.y).setVisible(this.isGuarding);
 
-                // Safe respawn on HIGHEST available handhold if fallen into smog
-                if (this.player.y > 550) {
+                // Safe respawn onto HIGHEST available handhold if fallen into smog
+                if (this.player.y > 555) {
                     this.score = Math.max(0, this.score - 50);
                     this.scoreText.setText('SCORE: ' + this.score);
                     this.cameras.main.flash(180, 255, 0, 0);
 
-                    const safeHolds = this.handholds.getChildren().filter(h => h.active && h.y > 60 && h.y < 440);
+                    const safeHolds = this.handholds.getChildren().filter(h => h.active && h.y > 60 && h.y < 420);
                     safeHolds.sort((a, b) => a.y - b.y);
                     const target = safeHolds[0];
                     if (target) {
                         this.player.x = target.x;
-                        this.player.y = Math.max(80, target.y - 65);
+                        this.player.y = Math.max(70, target.y - 10);
                     } else {
-                        this.player.y = 100;
+                        this.player.y = 120;
                     }
                     this.player.body.setVelocity(0, 0);
                 }

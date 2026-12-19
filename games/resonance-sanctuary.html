@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Resonance Sanctuary — AUM &amp; Heart-Rate Cool-Down</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #070b14;
+            color: #f1f5f9;
+            font-family: 'Courier New', monospace;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .stage-wrap {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        canvas {
+            max-width: 100%;
+            max-height: 100%;
+            width: auto;
+            height: auto;
+            aspect-ratio: 4 / 3;
+            image-rendering: pixelated;
+            display: block;
+            border: 2px solid #22304d;
+        }
+        .mic-bar {
+            position: absolute;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .mic-btn {
+            background: rgba(11, 16, 28, 0.88);
+            color: #00e5ff;
+            border: 1px solid rgba(0, 229, 255, 0.55);
+            border-radius: 6px;
+            padding: 5px 12px;
+            font-family: 'Courier New', monospace;
+            font-size: 11px;
+            font-weight: bold;
+            letter-spacing: 0.08em;
+            cursor: pointer;
+            transition: background 0.15s ease, color 0.15s ease;
+        }
+        .mic-btn:hover { background: #00e5ff; color: #070b14; }
+        .mic-btn.live {
+            color: #22e58b;
+            border-color: rgba(34, 229, 139, 0.65);
+            background: rgba(14, 38, 28, 0.88);
+        }
+        .mic-btn.err {
+            color: #ffb800;
+            border-color: rgba(255, 184, 0, 0.55);
+        }
+    </style>
+    <link rel="stylesheet" href="../css/game-frame.css">
+    <script>
+        window.MOTION_MAP = {
+            armsOverhead: { type: 'hold', code: 'Space', keyCode: 32, key: ' ', state: 'isArmsOverhead' }
+        };
+    </script>
+    <script src="../js/motion-bridge.js"></script>
+    <script src="../js/hero-sprites.js"></script>
+    <script src="../js/aum-analyzer.js"></script>
+</head>
+<body>
+    <div class="stage-wrap">
+        <div class="mic-bar">
+            <button id="btn-mic" class="mic-btn" type="button">ENABLE MICROPHONE (AUM)</button>
+        </div>
+        <canvas id="sanctuary-canvas" width="800" height="600"></canvas>
+    </div>
+
+    <script>
+    (function () {
+        const canvas = document.getElementById('sanctuary-canvas');
+        const ctx = canvas.getContext('2d');
+        const W = 800, H = 600;
+        const btnMic = document.getElementById('btn-mic');
+
+        const TOTAL_CHANTS = 5;
+        const INHALE_SEC = 4.0;
+        const CHANT_SEC  = 6.0;
+        const SETTLE_SEC = 1.8;
+        const RING_LOCK_NEEDED = 3.4; // seconds of clean harmonic AUM within a 6s breath to lock a ring
+
+        // Assets
+        const bgImg = new Image();
+        let bgReady = false;
+        bgImg.onload = () => { bgReady = true; };
+        bgImg.src = '../assets/sprites/sanctuary/sanctuary_bg.png';
+        const HERO_SHEET = '../assets/sprites/hero/nova_master_sheet.png';
+
+        // Audio / Mic FFT state
+        let audioCtx = null;
+        let analyser = null;
+        let fftBins = new Uint8Array(1024);
+        let micActive = false;
+        let sampleRate = 48000;
+        const FFT_SIZE = 2048;
+
+        // Keyboard / Practice simulation state
+        let simAumHeld = false;
+        let simNoiseHeld = false;
+        let simAumElapsed = 0;
+
+        // Game & Biofeedback state
+        let paused = !!window.MOTION_PAUSED;
+        let victory = false;
+        let score = 0;
+        let chantsDone = 0;
+        let breathPhase = 'inhale'; // 'inhale' | 'chant' | 'settle' | 'hr_wait' | 'victory'
+        let phaseTime = 0;
+        let ringChargeSec = 0;
+        let interferenceFlash = 0;
+        let lockFlash = 0;
+        let totalTime = 0;
+
+        // rPPG Heart-Rate state (reads live from MotionBridge.onBio; smoothly simulates if camera/rPPG absent)
+        let hasLiveHR = false;
+        let currentBPM = 114;
+        let targetHR = 85;
+        let restHR = 65;
+
+        if (window.MotionBridge) {
+            window.MotionBridge.onPause((p) => { paused = !!p; });
+            window.MotionBridge.onBio((bio) => {
+                if (bio.restHR) restHR = bio.restHR;
+                if (bio.targetHR) targetHR = bio.targetHR;
+                if (bio.bpm > 0 && bio.confidence >= 0.3) {
+                    hasLiveHR = true;
+                    currentBPM = bio.bpm;
+                }
+            });
+        }
+
+        // Scrolling power-trace history (for right-side stability graph)
+        const traceLen = 96;
+        const tracePower = new Float32Array(traceLen);
+        const traceState = new Array(traceLen).fill('silent'); // 'silent' | 'aum' | 'interference'
+        let traceCursor = 0;
+        let traceAccum = 0;
+
+        // Ambient floating fireflies / lotus sparks
+        const particles = Array.from({ length: 24 }, () => ({
+            x: 80 + Math.random() * 640,
+            y: 120 + Math.random() * 260,
+            vy: -10 - Math.random() * 18,
+            vx: (Math.random() - 0.5) * 10,
+            r: 1.5 + Math.random() * 2,
+            hue: Math.random() > 0.5 ? '#00e5ff' : '#ffb800'
+        }));
+
+        // ---- Microphone Enable ----
+        async function enableMic() {
+            if (micActive) return;
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+                    video: false
+                });
+                const AC = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AC();
+                sampleRate = audioCtx.sampleRate || 48000;
+                const src = audioCtx.createMediaStreamSource(stream);
+                analyser = audioCtx.createAnalyser();
+                analyser.fftSize = FFT_SIZE;
+                analyser.smoothingTimeConstant = 0.62;
+                src.connect(analyser);
+                fftBins = new Uint8Array(analyser.frequencyBinCount);
+                micActive = true;
+                btnMic.innerText = 'MIC LIVE · CHANT AUM';
+                btnMic.classList.add('live');
+                btnMic.classList.remove('err');
+            } catch (err) {
+                btnMic.innerText = 'MIC UNAVAILABLE · USE SPACE HOLD';
+                btnMic.classList.add('err');
+            }
+        }
+        btnMic.addEventListener('click', enableMic);
+
+        // ---- Keyboard Practice Controls ----
+        window.addEventListener('keydown', (e) => {
+            if (victory && e.code === 'Space') {
+                e.preventDefault();
+                resetSession();
+                return;
+            }
+            if (e.code === 'Space') {
+                e.preventDefault();
+                simAumHeld = true;
+            } else if (/^Key[A-Z]$/.test(e.code)) {
+                simNoiseHeld = true;
+            }
+        });
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'Space') { simAumHeld = false; simAumElapsed = 0; }
+            else if (/^Key[A-Z]$/.test(e.code)) simNoiseHeld = false;
+        });
+
+        function resetSession() {
+            victory = false;
+            score = 0;
+            chantsDone = 0;
+            breathPhase = 'inhale';
+            phaseTime = 0;
+            ringChargeSec = 0;
+            interferenceFlash = 0;
+            lockFlash = 0;
+            if (!hasLiveHR) currentBPM = 114;
+        }
+
+        // Synthesize realistic FFT bins when testing via Keyboard (SPACE = smooth AAA->OOO->MMM, letter key = speech noise!)
+        function synthesizePracticeBins(dt) {
+            const bins = new Uint8Array(1024);
+            const binHz = sampleRate / FFT_SIZE;
+            const addPeak = (freq, amp, spread = 2) => {
+                const c = Math.round(freq / binHz);
+                for (let d = -spread; d <= spread; d++) {
+                    const i = c + d;
+                    if (i > 0 && i < bins.length) {
+                        const val = Math.round(amp * Math.exp(-(d * d) / (spread * 0.9)));
+                        if (val > bins[i]) bins[i] = val;
+                    }
+                }
+            };
+
+            if (simNoiseHeld) {
+                // Simulate speech/chatter: erratic broadband + sharp high-frequency consonants > 2 kHz!
+                for (let i = 4; i < 200; i++) {
+                    bins[i] = Math.min(255, Math.round(48 + Math.random() * 140));
+                }
+                addPeak(2350 + Math.sin(totalTime * 19) * 300, 225, 4);
+                addPeak(3150 + Math.cos(totalTime * 23) * 350, 210, 5);
+                return bins;
+            }
+
+            if (simAumHeld) {
+                simAumElapsed += dt;
+                // Smoothly glide AAA (0..2s) -> OOO (2..4s) -> MMM (4..6s)
+                const progress = Math.min(1, simAumElapsed / 5.2);
+                const f0 = 136 + Math.sin(totalTime * 4.5) * 2.5;
+                addPeak(f0, 225, 2);
+                addPeak(f0 * 2, 165, 2);
+                if (progress < 0.38) {
+                    // AAA formants
+                    addPeak(740, 200, 3);
+                    addPeak(920, 170, 3);
+                } else if (progress < 0.72) {
+                    // OOO formants
+                    addPeak(430, 205, 3);
+                    addPeak(520, 120, 2);
+                } else {
+                    // MMM deep nasal hum
+                    addPeak(f0 * 1.0, 238, 2);
+                    addPeak(f0 * 2.0, 145, 2);
+                }
+                return bins;
+            }
+
+            // Quiet ambient room floor
+            for (let i = 2; i < 180; i++) bins[i] = Math.round(Math.random() * 4);
+            return bins;
+        }
+
+        // Report score upward every 250 ms
+        setInterval(() => {
+            if (window.MotionBridge) window.MotionBridge.reportScore(score);
+        }, 250);
+
+        // Diagnostic handle for E2E verification
+        let lastAnalysis = { state: 'silent', level: 0, tonality: 0, centroidHz: 0, vowelStage: null };
+        window.__sanctuaryDebug = () => ({
+            chantsDone,
+            breathPhase,
+            ringChargeSec: +ringChargeSec.toFixed(2),
+            currentBPM: Math.round(currentBPM),
+            targetHR,
+            victory,
+            score,
+            audioState: lastAnalysis.state,
+            vowelStage: lastAnalysis.vowelStage
+        });
+        window.__sanctuarySetPhase = (ph) => { breathPhase = ph; phaseTime = 0; };
+
+        let lastTs = performance.now();
+
+        function update(dt) {
+            if (paused) return;
+            totalTime += dt;
+
+            // 1. Sample live mic FFT (or practice synthesizer)
+            let activeBins;
+            if (micActive && analyser && !simAumHeld && !simNoiseHeld) {
+                analyser.getByteFrequencyData(fftBins);
+                activeBins = fftBins;
+            } else {
+                activeBins = synthesizePracticeBins(dt);
+                fftBins = activeBins;
+            }
+
+            lastAnalysis = AumAnalyzer.analyzeFrame(activeBins, sampleRate, FFT_SIZE);
+
+            // Record scrolling power trace at ~24 Hz
+            traceAccum += dt;
+            if (traceAccum >= 0.04) {
+                traceAccum = 0;
+                tracePower[traceCursor] = lastAnalysis.level;
+                traceState[traceCursor] = lastAnalysis.state;
+                traceCursor = (traceCursor + 1) % traceLen;
+            }
+
+            if (interferenceFlash > 0) interferenceFlash = Math.max(0, interferenceFlash - dt * 2.2);
+            if (lockFlash > 0) lockFlash = Math.max(0, lockFlash - dt * 1.8);
+
+            if (lastAnalysis.state === 'interference') {
+                interferenceFlash = Math.min(1, interferenceFlash + dt * 5.0);
+            }
+
+            // Update floating sanctuary particles
+            for (const p of particles) {
+                p.y += p.vy * dt * (lastAnalysis.state === 'aum' ? 1.8 : 0.9);
+                p.x += Math.sin(totalTime * 1.4 + p.y * 0.03) * 14 * dt;
+                if (p.y < 60) { p.y = 385; p.x = 80 + Math.random() * 640; }
+            }
+
+            if (victory) return;
+
+            // Simulated rPPG HR recovery when no live webcam rPPG stream is present
+            if (!hasLiveHR) {
+                const targetSim = 114 - chantsDone * 8 - (lastAnalysis.state === 'aum' ? 5 : 0);
+                const drift = lastAnalysis.state === 'interference' ? +6 : 0;
+                const goal = Math.max(restHR + 5, targetSim + drift);
+                currentBPM += (goal - currentBPM) * Math.min(1, dt * 0.55);
+            }
+
+            // 2. Breath cycle & 5x AUM resonance ring progression
+            phaseTime += dt;
+            if (breathPhase === 'inhale') {
+                if (phaseTime >= INHALE_SEC) {
+                    breathPhase = 'chant';
+                    phaseTime = 0;
+                    ringChargeSec = 0;
+                }
+            } else if (breathPhase === 'chant') {
+                if (lastAnalysis.state === 'aum') {
+                    ringChargeSec += dt;
+                    score += Math.round(dt * 30);
+                } else if (lastAnalysis.state === 'interference') {
+                    // Interference drains a bit of stability so steady AUM is rewarded!
+                    ringChargeSec = Math.max(0, ringChargeSec - dt * 0.45);
+                }
+
+                if (ringChargeSec >= RING_LOCK_NEEDED) {
+                    chantsDone++;
+                    score += 150;
+                    lockFlash = 1;
+                    ringChargeSec = 0;
+                    phaseTime = 0;
+                    if (!hasLiveHR) currentBPM = Math.max(restHR + 8, currentBPM - 7);
+                    if (chantsDone >= TOTAL_CHANTS) {
+                        if (currentBPM <= targetHR) triggerVictory();
+                        else breathPhase = 'hr_wait';
+                    } else {
+                        breathPhase = 'settle';
+                    }
+                } else if (phaseTime >= CHANT_SEC + 1.5 && ringChargeSec < RING_LOCK_NEEDED) {
+                    // Gently guide another deep inhale if breath wasn't long enough yet
+                    breathPhase = 'inhale';
+                    phaseTime = 0;
+                    ringChargeSec = 0;
+                }
+            } else if (breathPhase === 'settle') {
+                if (phaseTime >= SETTLE_SEC) {
+                    breathPhase = 'inhale';
+                    phaseTime = 0;
+                }
+            } else if (breathPhase === 'hr_wait') {
+                // Keep calm slow breathing until rPPG drops <= targetHR
+                if (!hasLiveHR) currentBPM -= dt * 4.5;
+                if (currentBPM <= targetHR) triggerVictory();
+            }
+        }
+
+        function triggerVictory() {
+            victory = true;
+            breathPhase = 'victory';
+            score += 300;
+            lockFlash = 1;
+            if (window.MotionBridge) {
+                window.MotionBridge.reportScore(score);
+                window.MotionBridge.reportVictory(score, { mode: 'sanctuary', chants: chantsDone, bpm: Math.round(currentBPM) });
+            }
+        }
+
+        // ---- RENDERING ----
+        function draw() {
+            ctx.clearRect(0, 0, W, H);
+            ctx.imageSmoothingEnabled = false;
+
+            // 1. 16-bit Sanctuary Backdrop
+            if (bgReady) ctx.drawImage(bgImg, 0, 0, W, H);
+            else { ctx.fillStyle = '#080e1c'; ctx.fillRect(0, 0, W, H); }
+
+            // Soft golden-cyan atmosphere tint as rings lock in
+            const harmony = chantsDone / TOTAL_CHANTS;
+            if (harmony > 0 || lockFlash > 0) {
+                ctx.save();
+                ctx.fillStyle = `rgba(0, 229, 255, ${harmony * 0.08 + lockFlash * 0.14})`;
+                ctx.fillRect(0, 0, W, 390);
+                ctx.restore();
+            }
+
+            // 2. Five Concentric City Resonance Rings behind Nova (centered on moon/sanctuary at 400, 195)
+            const rcx = 400, rcy = 190;
+            for (let i = 0; i < TOTAL_CHANTS; i++) {
+                const radius = 58 + i * 24;
+                const locked = i < chantsDone;
+                const active = i === chantsDone && breathPhase === 'chant';
+                const pct = locked ? 1 : (active ? Math.min(1, ringChargeSec / RING_LOCK_NEEDED) : 0);
+
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(rcx, rcy, radius, 0, Math.PI * 2);
+                ctx.strokeStyle = locked ? 'rgba(255, 184, 0, 0.42)' : 'rgba(100, 140, 180, 0.16)';
+                ctx.lineWidth = locked ? 3 : 2;
+                ctx.stroke();
+
+                if (pct > 0) {
+                    const rot = totalTime * (locked ? (i % 2 === 0 ? 0.35 : -0.35) : 0.15);
+                    ctx.beginPath();
+                    ctx.arc(rcx, rcy, radius, -Math.PI / 2 + rot, -Math.PI / 2 + rot + Math.PI * 2 * pct);
+                    ctx.strokeStyle = (active && interferenceFlash > 0.25) ? '#ff2a6d' : (locked ? '#ffb800' : '#00e5ff');
+                    ctx.lineWidth = locked ? 4 : 5;
+                    ctx.shadowColor = locked ? '#ffb800' : '#00e5ff';
+                    ctx.shadowBlur = 12;
+                    ctx.stroke();
+                }
+                ctx.restore();
+            }
+
+            // 3. Expanding / Condensing Breath Halo around Nova
+            let haloR = 54;
+            let haloCol = 'rgba(0, 229, 255, 0.20)';
+            if (breathPhase === 'inhale') {
+                const t = Math.min(1, phaseTime / INHALE_SEC);
+                haloR = 44 + t * 58;
+                haloCol = 'rgba(0, 229, 255, 0.24)';
+            } else if (breathPhase === 'chant') {
+                const t = Math.min(1, phaseTime / CHANT_SEC);
+                haloR = 102 - t * 46;
+                haloCol = lastAnalysis.state === 'aum'
+                    ? 'rgba(255, 184, 0, 0.28)'
+                    : (interferenceFlash > 0.25 ? 'rgba(255, 42, 109, 0.28)' : 'rgba(0, 229, 255, 0.14)');
+            } else if (victory) {
+                haloR = 86 + Math.sin(totalTime * 3) * 8;
+                haloCol = 'rgba(34, 229, 139, 0.26)';
+            }
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(400, 312, haloR, 0, Math.PI * 2);
+            ctx.fillStyle = haloCol;
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = haloCol.replace(/0\.\d+\)/, '0.75)');
+            ctx.stroke();
+            ctx.restore();
+
+            // Ambient fireflies
+            for (const p of particles) {
+                ctx.fillStyle = p.hue;
+                ctx.globalAlpha = 0.65;
+                ctx.fillRect(Math.round(p.x), Math.round(p.y), Math.round(p.r), Math.round(p.r));
+            }
+            ctx.globalAlpha = 1;
+
+            // 4. Nova on the Glowing Dais
+            if (typeof HeroSprites !== 'undefined') {
+                const anim = victory ? 'victory' : (lastAnalysis.state === 'aum' && breathPhase === 'chant' ? 'arms_overhead' : 'idle');
+                const phase = (totalTime * 0.7) % 1;
+                HeroSprites.drawToCanvas(ctx, anim, phase, 400 - 68, 252, 136, HERO_SHEET);
+            }
+
+            // 5. TOP HUD — Left (Chants & Score) | Center (Breath Cue) | Right (rPPG Heart Rate)
+            ctx.font = 'bold 15px "Courier New", monospace';
+            ctx.fillStyle = '#00e5ff';
+            ctx.textAlign = 'left';
+            ctx.fillText(`AUM RINGS: ${chantsDone} / ${TOTAL_CHANTS}`, 18, 28);
+            ctx.fillStyle = '#a1adc4';
+            ctx.font = 'bold 12px "Courier New", monospace';
+            ctx.fillText(`SCORE: ${score}`, 18, 46);
+
+            // 5 Ring Pips
+            for (let i = 0; i < TOTAL_CHANTS; i++) {
+                ctx.beginPath();
+                ctx.arc(28 + i * 22, 64, 7, 0, Math.PI * 2);
+                ctx.fillStyle = i < chantsDone ? '#ffb800' : 'rgba(148, 163, 184, 0.18)';
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = i < chantsDone ? '#ffe080' : '#3a4b6d';
+                ctx.stroke();
+            }
+
+            // Top-Right rPPG Heart-Rate Box
+            const hrOk = currentBPM <= targetHR;
+            ctx.fillStyle = 'rgba(10, 14, 24, 0.86)';
+            ctx.fillRect(616, 12, 170, 74);
+            ctx.strokeStyle = hrOk ? '#22e58b' : '#ff2a6d';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(616, 12, 170, 74);
+
+            ctx.textAlign = 'left';
+            ctx.font = 'bold 11px "Courier New", monospace';
+            ctx.fillStyle = '#9aa5be';
+            ctx.fillText(hasLiveHR ? 'rPPG HEART RATE' : 'HEART RATE (SIM)', 626, 29);
+
+            ctx.font = 'bold 26px "Courier New", monospace';
+            ctx.fillStyle = hrOk ? '#22e58b' : '#ff5b84';
+            ctx.fillText(`${Math.round(currentBPM)}`, 626, 58);
+            ctx.font = 'bold 12px "Courier New", monospace';
+            ctx.fillStyle = '#9aa5be';
+            ctx.fillText('BPM', 682, 56);
+
+            ctx.font = 'bold 11px "Courier New", monospace';
+            ctx.fillStyle = hrOk ? '#22e58b' : '#ffb800';
+            ctx.fillText(hrOk ? `TARGET <= ${targetHR}  OK` : `CALM BELOW ${targetHR} BPM`, 626, 77);
+
+            // Center Breath Instruction Banner
+            ctx.textAlign = 'center';
+            let headline = '';
+            let subline = '';
+            let headCol = '#00e5ff';
+            if (breathPhase === 'inhale') {
+                const left = Math.max(0, INHALE_SEC - phaseTime).toFixed(1);
+                headline = `DEEP INHALE  ·  ${left}s`;
+                subline = 'Fill your lungs slowly — prepare a long steady AUM';
+                headCol = '#00e5ff';
+            } else if (breathPhase === 'chant') {
+                const pct = Math.round((ringChargeSec / RING_LOCK_NEEDED) * 100);
+                headline = `CHANT  "A — U — M"   (${pct}%)`;
+                subline = lastAnalysis.state === 'interference'
+                    ? 'INTERFERENCE DETECTED — HOLD A STEADY LOW "AUM" TONE'
+                    : (lastAnalysis.state === 'aum'
+                        ? `RESONANCE LOCKING  ·  STAGE: ${lastAnalysis.vowelStage || 'AUM'}`
+                        : 'Sustain long breath (or hold SPACE in keyboard mode)');
+                headCol = lastAnalysis.state === 'interference' ? '#ff2a6d' : '#ffb800';
+            } else if (breathPhase === 'settle') {
+                headline = `RING ${chantsDone} LOCKED — SETTLE & RELAX`;
+                subline = 'Let your shoulders drop and heart rate slow down';
+                headCol = '#22e58b';
+            } else if (breathPhase === 'hr_wait') {
+                headline = '5/5 RINGS LOCKED — CALM HEART RATE';
+                subline = `Slow breaths until rPPG drops below ${targetHR} BPM`;
+                headCol = '#00e5ff';
+            } else if (victory) {
+                headline = 'CITY RESONANCE RESTORED!';
+                subline = `5/5 AUM RINGS LOCKED  ·  ${Math.round(currentBPM)} BPM  ·  PRESS SPACE TO REPEAT`;
+                headCol = '#22e58b';
+            }
+
+            // Subtle dark scrim pill so breath headline & subline stay 100% legible over the luminous moon
+            ctx.fillStyle = 'rgba(7, 11, 20, 0.76)';
+            ctx.fillRect(156, 82, 488, 56);
+            ctx.strokeStyle = lastAnalysis.state === 'interference' ? 'rgba(255, 42, 109, 0.55)' : 'rgba(0, 229, 255, 0.28)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(156, 82, 488, 56);
+
+            ctx.font = 'bold 21px "Courier New", monospace';
+            ctx.fillStyle = '#070b14';
+            ctx.fillText(headline, 402, 108);
+            ctx.fillStyle = headCol;
+            ctx.fillText(headline, 400, 106);
+
+            ctx.font = 'bold 12px "Courier New", monospace';
+            ctx.fillStyle = lastAnalysis.state === 'interference' ? '#ff6b96' : '#e2e8f0';
+            ctx.fillText(subline, 400, 128);
+
+            // 6. LIVE ACOUSTIC POWER SPECTRUM & INTERFERENCE GRAPH (Bottom Console Bay y = 412..578)
+            drawPowerGraph();
+
+            // Bottom subtle key hint
+            ctx.textAlign = 'center';
+            ctx.font = 'bold 11px "Courier New", monospace';
+            ctx.fillStyle = '#8b97b4';
+            ctx.fillText('MIC: CHANT LONG "AUM" (5x)  ·  KEYBOARD DEMO: HOLD SPACE = AUM  ·  HOLD X = TEST INTERFERENCE', 400, 593);
+        }
+
+        function drawPowerGraph() {
+            const gx = 28, gy = 418, gw = 532, gh = 148;
+
+            // Header bar inside console
+            ctx.textAlign = 'left';
+            ctx.font = 'bold 11px "Courier New", monospace';
+            ctx.fillStyle = '#9aa5be';
+            ctx.fillText('LIVE ACOUSTIC POWER GRAPH (80 Hz — 4.2 kHz)', gx + 6, gy + 14);
+
+            // Status pill on top-right of spectrum box
+            const statusText = lastAnalysis.state === 'aum'
+                ? `HARMONIC AUM · ${lastAnalysis.vowelStage || 'OK'}`
+                : (lastAnalysis.state === 'interference' ? 'INTERFERENCE / NON-AUM!' : 'LISTENING...');
+            const statusCol = lastAnalysis.state === 'aum'
+                ? '#22e58b'
+                : (lastAnalysis.state === 'interference' ? '#ff2a6d' : '#6d7994');
+            ctx.textAlign = 'right';
+            ctx.fillStyle = statusCol;
+            ctx.fillText(statusText, gx + gw - 6, gy + 14);
+
+            // Highlight interference red border when anything other than AUM is detected!
+            if (interferenceFlash > 0.1) {
+                ctx.strokeStyle = `rgba(255, 42, 109, ${0.35 + interferenceFlash * 0.65})`;
+                ctx.lineWidth = 2;
+                ctx.strokeRect(gx, gy, gw, gh);
+            }
+
+            // Plot 48 frequency bars spanning 80 Hz -> 4200 Hz
+            const NUM_BARS = 48;
+            const binHz = sampleRate / FFT_SIZE;
+            const barW = (gw - 16) / NUM_BARS;
+            const baseY = gy + gh - 22;
+            const maxBarH = gh - 44;
+
+            // Divider line at 1800 Hz (AUM harmonic zone vs Speech/Noise interference zone)
+            const splitRatio = (1800 - 80) / (4200 - 80);
+            const splitX = gx + 8 + splitRatio * (gw - 16);
+            ctx.save();
+            ctx.setLineDash([4, 4]);
+            ctx.strokeStyle = 'rgba(255, 42, 109, 0.48)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(splitX, gy + 22);
+            ctx.lineTo(splitX, baseY);
+            ctx.stroke();
+            ctx.restore();
+
+            for (let b = 0; b < NUM_BARS; b++) {
+                const f0 = 80 + (b / NUM_BARS) * (4200 - 80);
+                const f1 = 80 + ((b + 1) / NUM_BARS) * (4200 - 80);
+                const i0 = Math.max(1, Math.floor(f0 / binHz));
+                const i1 = Math.min(fftBins.length - 1, Math.max(i0, Math.ceil(f1 / binHz)));
+                let peak = 0;
+                for (let i = i0; i <= i1; i++) {
+                    if (fftBins[i] > peak) peak = fftBins[i];
+                }
+                const norm = peak / 255;
+                const bh = Math.max(2, norm * maxBarH);
+                const bx = gx + 8 + b * barW;
+
+                const isHighNoiseZone = f0 >= 1800;
+                if (isHighNoiseZone && norm > 0.14) {
+                    ctx.fillStyle = '#ff2a6d';
+                } else if (lastAnalysis.state === 'interference' && norm > 0.12) {
+                    ctx.fillStyle = '#ff4d6d';
+                } else if (lastAnalysis.state === 'aum') {
+                    ctx.fillStyle = f0 < 320 ? '#ffb800' : (f0 < 620 ? '#22e58b' : '#00e5ff');
+                } else {
+                    ctx.fillStyle = '#2d3f5e';
+                }
+                ctx.fillRect(Math.round(bx), Math.round(baseY - bh), Math.max(2, Math.floor(barW - 2)), Math.round(bh));
+            }
+
+            // Axis frequency zone labels
+            ctx.font = 'bold 10px "Courier New", monospace';
+            ctx.textAlign = 'left';
+            ctx.fillStyle = '#ffb800'; ctx.fillText('MMM', gx + 10, gy + gh - 7);
+            ctx.fillStyle = '#22e58b'; ctx.fillText('OOO', gx + 54, gy + gh - 7);
+            ctx.fillStyle = '#00e5ff'; ctx.fillText('AAA (HARMONIC ZONE)', gx + 104, gy + gh - 7);
+            ctx.fillStyle = '#ff5b84'; ctx.fillText('SPEECH / NOISE (>1.8 kHz)', splitX + 8, gy + gh - 7);
+
+            // Right-Side Panel: Scrolling Power-Time Stability Trace
+            const tx = 574, ty = 418, tw = 198, th = 148;
+            ctx.strokeStyle = '#23314f';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(tx, ty, tw, th);
+
+            ctx.textAlign = 'left';
+            ctx.font = 'bold 10px "Courier New", monospace';
+            ctx.fillStyle = '#9aa5be';
+            ctx.fillText('POWER TRACE', tx + 8, ty + 14);
+            ctx.textAlign = 'right';
+            ctx.fillStyle = '#00e5ff';
+            ctx.fillText(`PURITY ${Math.round(lastAnalysis.tonality * 100)}%`, tx + tw - 8, ty + 14);
+
+            const tBaseY = ty + th - 20;
+            const tMaxH = th - 42;
+            const stepX = (tw - 14) / traceLen;
+            for (let k = 0; k < traceLen - 1; k++) {
+                const idx0 = (traceCursor + k) % traceLen;
+                const idx1 = (traceCursor + k + 1) % traceLen;
+                const st = traceState[idx1];
+                ctx.strokeStyle = st === 'aum' ? '#22e58b' : (st === 'interference' ? '#ff2a6d' : '#354869');
+                ctx.lineWidth = st === 'silent' ? 1.5 : 2.5;
+                ctx.beginPath();
+                ctx.moveTo(tx + 7 + k * stepX, tBaseY - tracePower[idx0] * tMaxH);
+                ctx.lineTo(tx + 7 + (k + 1) * stepX, tBaseY - tracePower[idx1] * tMaxH);
+                ctx.stroke();
+            }
+
+            ctx.textAlign = 'center';
+            ctx.font = 'bold 10px "Courier New", monospace';
+            ctx.fillStyle = '#6d7994';
+            ctx.fillText('GREEN = STEADY AUM · RED = NOISE', tx + tw / 2, ty + th - 6);
+        }
+
+        function loop(ts) {
+            const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
+            lastTs = ts;
+            update(dt);
+            draw();
+            requestAnimationFrame(loop);
+        }
+        requestAnimationFrame(loop);
+    })();
+    </script>
+</body>
+</html>

@@ -33,8 +33,10 @@
     // Hub-driven pause state (used during 3-2-1-GO! step-back countdown, user Pause,
     // and circuit rest-break preloading so games never run behind overlays).
     if (typeof window.MOTION_PAUSED !== 'boolean') window.MOTION_PAUSED = false;
+    if (!window.MOTION_BIO) window.MOTION_BIO = { bpm: 0, zone: 'REST', confidence: 0, restHR: 65, targetHR: 85 };
     let _phaserGame = null;
     const _pauseListeners = new Set();
+    const _bioListeners = new Set();
 
     // Transparently hook Phaser.Game (if loaded) so pause/resume works with zero per-game boilerplate.
     if (window.Phaser && typeof window.Phaser.Game === 'function' && !window.Phaser.Game.__fitArcadeHooked) {
@@ -149,6 +151,17 @@
             if (d.action === 'pause') applyPause(true);
             if (d.action === 'resume') applyPause(false);
             if (typeof window.onMotionControl === 'function') window.onMotionControl(d.action, d);
+        } else if (d.kind === 'bio') {
+            window.MOTION_BIO = Object.assign({}, window.MOTION_BIO, {
+                bpm: Number(d.bpm) || 0,
+                zone: d.zone || 'REST',
+                confidence: Number(d.confidence) || 0,
+                restHR: Number(d.restHR) || 65,
+                targetHR: Number(d.targetHR) || 85
+            });
+            for (const fn of _bioListeners) {
+                try { fn(window.MOTION_BIO); } catch (err) {}
+            }
         }
     });
 
@@ -163,6 +176,7 @@
         reportGameOver: (score) => postUp({ kind: 'over', score }),
         reportVictory: (score, meta) => postUp(Object.assign({ kind: 'victory', score }, meta || {})),
         onPause: (fn) => { _pauseListeners.add(fn); return () => _pauseListeners.delete(fn); },
+        onBio: (fn) => { _bioListeners.add(fn); return () => _bioListeners.delete(fn); },
         // Manual triggers, handy for local testing inside a game.
         _tap: tap,
         _setHeld: setHeld

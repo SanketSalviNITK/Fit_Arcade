@@ -25,7 +25,8 @@ const GAME_MUSIC = {
     'games/cyber-train.html':      { tempo: 130, root: 174.61, wave: 'sawtooth', hat: true,  lead: [0, 5, 0, 5, 7, 5, 3, 0], bass: [0, 0, 0, 0] },
     'games/jetpack-flappy.html':   { tempo: 122, root: 293.66, wave: 'triangle', hat: false, lead: [0, 4, 7, 11, 7, 4, 0, null], bass: [0, 0, 5, 5] },
     'games/hoverboard-alley.html': { tempo: 156, root: 220.00, wave: 'sawtooth', hat: true,  lead: [0, 7, 10, 7, 5, 3, 0, 3], bass: [0, 0, -2, -2] },
-    'games/mainframe-boss.html':   { tempo: 162, root: 164.81, wave: 'sawtooth', hat: true,  lead: [0, 0, 3, 7, 6, 3, 0, -2, 0, 7, 10, 12, 10, 7, 6, 3], bass: [0, 0, 0, 3, 0, 0, 5, 3] }
+    'games/mainframe-boss.html':   { tempo: 162, root: 164.81, wave: 'sawtooth', hat: true,  lead: [0, 0, 3, 7, 6, 3, 0, -2, 0, 7, 10, 12, 10, 7, 6, 3], bass: [0, 0, 0, 3, 0, 0, 5, 3] },
+    'games/resonance-sanctuary.html': { silent: true, tempo: 60 }
 };
 const DEFAULT_MUSIC = GAME_MUSIC['games/rooftop-runner.html'];
 
@@ -113,9 +114,13 @@ const GameAudio = {
         this._lastScore = 0;
         this._lastCollect = 0;
         const cfg = GAME_MUSIC[file] || GAME_MUSIC['games/' + file] || DEFAULT_MUSIC;
-        this._currentTempo = cfg.tempo;
-        audio.playLevelStart();
-        audio.startMusic(cfg);
+        this._currentTempo = cfg.tempo || 120;
+        if (cfg.silent) {
+            if (typeof audio.stopMusic === 'function') audio.stopMusic();
+        } else {
+            audio.playLevelStart();
+            audio.startMusic(cfg);
+        }
         this.broadcastRhythm();
     },
 

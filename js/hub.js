@@ -28,7 +28,8 @@ const GAME_PRIMARY_MOVE = {
     'games/cyber-train.html':      'pushup',
     'games/jetpack-flappy.html':   'armsOverhead',
     'games/hoverboard-alley.html': 'leanLeft',
-    'games/mainframe-boss.html':   'punchRight'
+    'games/mainframe-boss.html':   'punchRight',
+    'games/resonance-sanctuary.html': 'armsOverhead'
 };
 
 // Show the demanded move on the pose-coach, then relax back to idle so it
@@ -174,6 +175,18 @@ const GAME_META = {
             { action: 'Jump Wave',     short: 'Jump',     move: 'Jump',             key: 'SPACE' },
             { action: 'Duck Beam',     short: 'Squat',    move: 'Squat (hold)',     key: '↓ HOLD' }
         ]
+    },
+    'games/resonance-sanctuary.html': {
+        title: 'RESONANCE SANCTUARY',
+        ar: 1.3333,
+        target: 'Cool-Down · rPPG & AUM',
+        banner: 'assets/sprites/sanctuary/sanctuary_bg.png',
+        accent: '#22e58b',
+        desc: 'Calm your heart rate below threshold (rPPG) and complete 5 long harmonic AUM chants on the live power graph to stabilize the city.',
+        controls: [
+            { action: 'Chant AUM (5x)',    short: 'AUM',   move: 'Mic: Long AUM',  key: 'SPACE HOLD' },
+            { action: 'Test Interference', short: 'Noise', move: 'Speak / Noise',  key: 'X HOLD' }
+        ]
     }
 };
 
@@ -301,6 +314,11 @@ const MotionHUD = {
         if (typeof rppgEstimator !== 'undefined') {
             this._unsub.push(rppgEstimator.onUpdate(({ bpm, zone, confidence }) => {
                 if (confidence >= 0.3 || bpm > 0) { this._bpm = bpm; this._zone = zone; this._render(); }
+                if (typeof motionBus !== 'undefined' && typeof motionBus.sendBio === 'function') {
+                    const rest = rppgEstimator.restHR || 65;
+                    const targetHR = Math.min(105, Math.max(70, rest + 20));
+                    motionBus.sendBio({ bpm, zone, confidence, restHR: rest, targetHR });
+                }
             }));
         }
         if (typeof effortEstimator !== 'undefined') {

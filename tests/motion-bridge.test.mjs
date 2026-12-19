@@ -108,3 +108,14 @@ test('pause control releases held keys, blocks poses, and notifies listeners; re
     assert.equal(keys.length, countBefore + 1);
     assert.deepEqual(seen, [true, false]);
 });
+
+test('bio messages update MOTION_BIO and notify onBio listeners', () => {
+    const { win, send } = bootBridge(MAP);
+    const updates = [];
+    win.MotionBridge.onBio((b) => updates.push(b));
+    send({ source: 'fitarcade', kind: 'bio', bpm: 82, zone: 'WARM', confidence: 0.78, restHR: 64, targetHR: 84 });
+    assert.equal(win.MOTION_BIO.bpm, 82);
+    assert.equal(win.MOTION_BIO.targetHR, 84);
+    assert.equal(updates.length, 1);
+    assert.equal(updates[0].zone, 'WARM');
+});

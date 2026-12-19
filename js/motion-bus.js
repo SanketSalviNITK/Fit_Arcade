@@ -174,9 +174,13 @@ class MotionBus {
         }
     }
 
-    // ---- control channel (hub → game) ----
+    // ---- control & bio channels (hub → game) ----
     sendControl(action, extra = {}) {
         this._postToGame(Object.assign({ kind: 'control', action }, extra));
+    }
+
+    sendBio(bio = {}) {
+        this._postToGame(Object.assign({ kind: 'bio' }, bio));
     }
 
     /**

@@ -59,12 +59,23 @@
                 this.load.image('wall_raw', '../assets/sprites/climber/wall_texture.png');
                 this.load.spritesheet('handhold_anim', '../assets/sprites/climber/handhold_anim.png', { frameWidth: 128, frameHeight: 64 });
                 this.load.spritesheet('debris_anim', '../assets/sprites/climber/falling_debris_anim.png', { frameWidth: 64, frameHeight: 64 });
-                this.load.image('danger_soft', '../assets/sprites/climber/danger_smog_soft.png');
+                this.load.image('danger_gas_back', '../assets/sprites/climber/danger_gas_back.png');
+                this.load.image('danger_gas_front', '../assets/sprites/climber/danger_gas_front.png');
+                this.load.image('danger_bubble', '../assets/sprites/climber/danger_bubble.png');
 
                 const g = this.make.graphics({ x: 0, y: 0, add: false });
                 g.fillStyle(0xffcc33, 1);
                 g.fillRect(0, 0, 5, 5);
                 g.generateTexture('spark', 5, 5);
+
+                // Soft upward bio-crimson mist glow gradient behind billowing hazard clouds
+                const hg = this.make.graphics({ x: 0, y: 0, add: false });
+                for (let i = 0; i < 40; i++) {
+                    const a = Math.pow(i / 40, 2.0) * 0.34;
+                    hg.fillStyle(0xff3858, a);
+                    hg.fillRect(0, i * 3, 16, 3);
+                }
+                hg.generateTexture('gas_haze_crimson', 16, 120);
             }
 
             create() {
@@ -137,8 +148,25 @@
                     tint: [0xffcc33, 0x00f0ff, 0xff007f], gravityY: 750, on: false
                 });
 
-                // --- DANGER ZONE ---
-                this.dangerZone = this.add.tileSprite(400, 600, 800, 84, 'danger_soft').setOrigin(0.5, 1).setDepth(10);
+                // --- MULTI-LAYER BILLOWING POISONOUS GAS CLOUD ---
+                this.gasHaze = this.add.image(400, 600, 'gas_haze_crimson')
+                    .setDisplaySize(800, 140).setOrigin(0.5, 1).setDepth(8).setBlendMode(Phaser.BlendModes.ADD);
+                this.gasBack = this.add.tileSprite(400, 610, 800, 128, 'danger_gas_back')
+                    .setOrigin(0.5, 1).setDepth(9).setAlpha(0.88);
+                this.gasFront = this.add.tileSprite(400, 616, 800, 128, 'danger_gas_front')
+                    .setOrigin(0.5, 1).setDepth(10).setAlpha(0.98);
+                this.gasBubbleEmitter = this.add.particles('danger_bubble').createEmitter({
+                    x: { min: 16, max: 784 },
+                    y: { min: 538, max: 584 },
+                    speedX: { min: -18, max: 18 },
+                    speedY: { min: -74, max: -28 },
+                    scale: { start: 0.95, end: 0.2 },
+                    alpha: { start: 0.92, end: 0 },
+                    lifespan: { min: 900, max: 1600 },
+                    frequency: 95,
+                    quantity: 1
+                });
+                this.gasBubbleEmitter.manager.setDepth(11);
 
                 // --- INPUT ---
                 this.cursors = this.input.keyboard.createCursorKeys();
@@ -227,11 +255,14 @@
                 this.isGuarding = this.guardKey.isDown || !!(window.poseDetector && window.poseDetector.posture.isGuarding);
                 this.guardShield.setPosition(this.player.x, this.player.y).setVisible(this.isGuarding);
 
-                // Safe respawn onto HIGHEST available handhold if fallen into smog
-                if (this.player.y > 555) {
+                // Safe respawn onto HIGHEST available handhold if fallen into toxic gas
+                if (this.player.y > 540) {
                     this.score = Math.max(0, this.score - 50);
                     this.scoreText.setText('SCORE: ' + this.score);
-                    this.cameras.main.flash(180, 255, 0, 0);
+                    this.floatingText(this.player.x, 495, 'TOXIC GAS! -50', '#ff6a3d');
+                    this.gasBubbleEmitter.explode(14, this.player.x, 540);
+                    this.cameras.main.shake(160, 0.012);
+                    this.cameras.main.flash(180, 255, 40, 40);
 
                     const safeHolds = this.handholds.getChildren().filter(h => h.active && h.y > 60 && h.y < 420);
                     safeHolds.sort((a, b) => a.y - b.y);
@@ -292,11 +323,15 @@
                     }
                 }
 
-                // Parallax scaled by difficulty
+                // Parallax scaled by difficulty + 3-layer billowing toxic gas animation
                 this.bg.tilePositionY -= (this.climbSpeed * 0.22) * D * (delta / 1000);
                 this.leftWallVisual.tilePositionY -= this.climbSpeed * D * (delta / 1000);
                 this.rightWallVisual.tilePositionY -= this.climbSpeed * D * (delta / 1000);
-                this.dangerZone.tilePositionX += 55 * (delta / 1000);
+                this.gasBack.tilePositionX -= delta * 0.026;
+                this.gasFront.tilePositionX += delta * 0.050;
+                this.gasBack.y = 609 + Math.sin(time * 0.0022) * 5;
+                this.gasFront.y = 616 + Math.cos(time * 0.0029) * 4;
+                this.gasHaze.alpha = 0.78 + Math.sin(time * 0.0035) * 0.16;
 
                 if (this.player.body.touching.down && !this.player.wasTouchingDown) {
                     this.sparkEmitter.explode(14, this.player.x, this.player.body.bottom);

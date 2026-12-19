@@ -55,30 +55,87 @@
 
                 this.load.image('chasm_bg', '../assets/sprites/rope/chasm_bg.png');
                 this.load.image('rope_tex', '../assets/sprites/rope/rope_texture.png');
-                this.load.image('smog_soft', '../assets/sprites/rope/smog_soft.png');
+                this.load.image('toxic_gas_back', '../assets/sprites/rope/toxic_gas_back.png');
+                this.load.image('toxic_gas_front', '../assets/sprites/rope/toxic_gas_front.png');
+                this.load.image('toxic_bubble', '../assets/sprites/rope/toxic_bubble.png');
                 this.load.spritesheet('hover_drone_anim', '../assets/sprites/shared/hover_drone_anim.png', { frameWidth: 150, frameHeight: 118 });
 
                 const g = this.make.graphics({ x: 0, y: 0, add: false });
                 g.fillStyle(0x00f0ff, 1);
                 g.fillRect(0, 0, 5, 5);
                 g.generateTexture('spark', 5, 5);
+
+                // Soft upward radioactive mist glow gradient behind billowing gas clouds
+                const hg = this.make.graphics({ x: 0, y: 0, add: false });
+                for (let i = 0; i < 40; i++) {
+                    const a = Math.pow(i / 40, 2.0) * 0.34;
+                    hg.fillStyle(0x52ff4a, a);
+                    hg.fillRect(0, i * 3, 16, 3);
+                }
+                hg.generateTexture('gas_haze_green', 16, 120);
             }
 
             create() {
                 this.score = 0;
                 this.climbSpeed = 120;
                 this.climbImpulseMs = 0; // Tap-impulse timer so discrete motion taps climb smoothly!
+                this.hurtTimerMs = 0;
+                this.swingAngle = 0;
 
                 // --- ENVIRONMENT ---
                 this.bg = this.add.tileSprite(400, 300, 800, 600, 'chasm_bg');
-                this.smog = this.add.tileSprite(400, 600, 800, 84, 'smog_soft').setOrigin(0.5, 1).setDepth(10).setAlpha(0.9);
+
+                // Multi-layered billowing 16-bit poisonous gas cloud
+                this.gasHaze = this.add.image(400, 600, 'gas_haze_green')
+                    .setDisplaySize(800, 140).setOrigin(0.5, 1).setDepth(8).setBlendMode(Phaser.BlendModes.ADD);
+                this.gasBack = this.add.tileSprite(400, 610, 800, 128, 'toxic_gas_back')
+                    .setOrigin(0.5, 1).setDepth(9).setAlpha(0.88);
+                this.gasFront = this.add.tileSprite(400, 616, 800, 128, 'toxic_gas_front')
+                    .setOrigin(0.5, 1).setDepth(10).setAlpha(0.98);
+                this.gasBubbleEmitter = this.add.particles('toxic_bubble').createEmitter({
+                    x: { min: 16, max: 784 },
+                    y: { min: 538, max: 584 },
+                    speedX: { min: -18, max: 18 },
+                    speedY: { min: -72, max: -28 },
+                    scale: { start: 0.95, end: 0.2 },
+                    alpha: { start: 0.92, end: 0 },
+                    lifespan: { min: 900, max: 1650 },
+                    frequency: 95,
+                    quantity: 1
+                });
+                this.gasBubbleEmitter.manager.setDepth(11);
 
                 // --- REGISTER ANIMATIONS ---
-                HeroSprites.registerPhaserAnims(this, ['climb', 'hurt'], { prefix: 'hero_' });
-                const climbStart = HeroSprites.frameRange('climb').start;
-                this.anims.create({ key: 'hero_cling', frames: [{ key: 'nova_hero', frame: climbStart }], frameRate: 1, repeat: -1 });
-                this.anims.create({ key: 'hero_swing', frames: [{ key: 'nova_hero', frame: climbStart + 3 }], frameRate: 8, repeat: -1 });
+                HeroSprites.registerPhaserAnims(this, ['hurt'], { prefix: 'hero_' });
+                const uppercutStart = HeroSprites.frameRange('uppercut').start;
+                const highKneeStart = HeroSprites.frameRange('high_knee').start;
+                const jumpStart = HeroSprites.frameRange('jump').start;
+                // Side-profile hand-over-hand rope climb: gold fist high -> high-knee pull -> gloved fist high -> pull
+                this.anims.create({
+                    key: 'hero_rope_climb',
+                    frames: [
+                        { key: 'nova_hero', frame: uppercutStart + 2 },
+                        { key: 'nova_hero', frame: highKneeStart + 0 },
+                        { key: 'nova_hero', frame: jumpStart + 1 },
+                        { key: 'nova_hero', frame: highKneeStart + 2 }
+                    ],
+                    frameRate: 10,
+                    repeat: -1
+                });
+                // Side-profile vertical rope hang: gold fist gripping high, gloved hand gripping mid, knee braced on cable
+                this.anims.create({
+                    key: 'hero_cling',
+                    frames: [{ key: 'nova_hero', frame: uppercutStart + 2 }],
+                    frameRate: 1,
+                    repeat: -1
+                });
+                // Dynamic 3-phase chasm leap (launch -> apex -> grab descent)
+                this.anims.create({ key: 'hero_leap_up',   frames: [{ key: 'nova_hero', frame: jumpStart + 1 }], frameRate: 1, repeat: -1 });
+                this.anims.create({ key: 'hero_leap_apex', frames: [{ key: 'nova_hero', frame: jumpStart + 2 }], frameRate: 1, repeat: -1 });
+                this.anims.create({ key: 'hero_leap_fall', frames: [{ key: 'nova_hero', frame: jumpStart + 3 }], frameRate: 1, repeat: -1 });
                 this.anims.create({ key: 'hover_drone_fly', frames: this.anims.generateFrameNumbers('hover_drone_anim', { start: 0, end: 3 }), frameRate: 12, repeat: -1 });
+
+                this.ropeSideOffset = 22; // aligns Nova's side-profile gripping fists directly onto the vertical rope cable
 
                 // --- ROPES ---
                 this.ropes = this.physics.add.group();
@@ -87,12 +144,12 @@
                 this.lastRopeX = 400;
                 this.spawnNextRope();
 
-                // --- PLAYER (16-bit Nova back-view!) ---
-                this.player = this.physics.add.sprite(400, 360, 'nova_hero').setScale(0.95);
+                // --- PLAYER (16-bit Nova side-profile gripping vertical rope!) ---
+                this.player = this.physics.add.sprite(400 - this.ropeSideOffset, 320, 'nova_hero').setScale(0.95);
                 this.player.setDepth(5);
                 this.player.setGravityY(1200);
-                this.player.body.setSize(46, 100);
-                this.player.body.setOffset(41, 16);
+                this.player.body.setSize(64, 100);
+                this.player.body.setOffset(32, 16);
                 this.player.anims.play('hero_cling', true);
 
                 this.attachedRope = null;
@@ -130,9 +187,32 @@
                     callback: () => { if (window.MotionBridge) window.MotionBridge.reportScore(this.score || 0); }
                 });
 
-                // --- INPUT ---
+                // --- INPUT (direct keydown listeners so fast synthetic/motion taps never drop) ---
                 this.cursors = this.input.keyboard.createCursorKeys();
                 this.spaceBar = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
+                const triggerClimb = () => {
+                    if (!this.attachedRope) return;
+                    this.climbImpulseMs = 280;
+                    this.score += 10;
+                    this.scoreText.setText('SCORE: ' + this.score);
+                    this.sparkEmitter.emitParticleAt(this.attachedRope.x, this.player.y - 34, 5);
+                };
+                const triggerLeap = (dir) => {
+                    if (!this.attachedRope) return;
+                    this.player.setFlipX(dir < 0);
+                    this.lastRope = this.attachedRope;
+                    this.lastJumpTime = this.time.now;
+                    this.attachedRope = null;
+                    this.climbImpulseMs = 0;
+                    this.swingAngle = 0;
+                    this.player.setGravityY(1200);
+                    this.player.setVelocity(dir * 420, -520);
+                    this.sparkEmitter.explode(10, this.player.x, this.player.y - 20);
+                };
+                this.input.keyboard.on('keydown-SPACE', triggerClimb);
+                this.input.keyboard.on('keydown-UP', triggerClimb);
+                this.input.keyboard.on('keydown-LEFT', () => triggerLeap(-1));
+                this.input.keyboard.on('keydown-RIGHT', () => triggerLeap(1));
                 if (window.Coach) this.time.delayedCall(700, () => window.Coach.cue('HIGH KNEES!', 'High knee to climb'));
             }
 
@@ -158,7 +238,7 @@
             }
 
             spawnRope(x, y) {
-                const rope = this.add.tileSprite(x, y, 32, this.ropeLength, 'rope_tex');
+                const rope = this.add.tileSprite(x, y, 32, this.ropeLength, 'rope_tex').setDepth(4);
                 rope.setScale(0.375, 1);
 
                 this.physics.add.existing(rope);
@@ -183,28 +263,41 @@
                     this.bg.tilePositionX += this.player.body.velocity.x * delta * 0.0002;
                 }
 
-                // Animate toxic smog
-                this.smog.tilePositionX += delta * 0.05;
-                this.smog.tilePositionY += Math.sin(time * 0.001) * 0.5;
+                // Animate 3-layer billowing toxic gas cloud (counter-scrolling + gentle vertical swell)
+                this.gasBack.tilePositionX -= delta * 0.026;
+                this.gasFront.tilePositionX += delta * 0.048;
+                this.gasBack.y = 609 + Math.sin(time * 0.0022) * 5;
+                this.gasFront.y = 616 + Math.cos(time * 0.0029) * 4;
+                this.gasHaze.alpha = 0.78 + Math.sin(time * 0.0035) * 0.16;
 
-                // Safe fall recovery (fixes missing scoreText, typo currentRope, missing texture!)
-                if (this.player.y > 550) {
+                if (this.hurtTimerMs > 0) this.hurtTimerMs = Math.max(0, this.hurtTimerMs - delta);
+
+                // Safe fall recovery with toxic gas splash + hurt reaction
+                if (this.player.y > 532) {
                     this.score = Math.max(0, this.score - 50);
                     this.scoreText.setText('SCORE: ' + this.score);
-                    this.floatingText(this.player.x, 510, '-50', '#ff3b3b');
-                    this.cameras.main.flash(180, 255, 0, 0);
+                    this.floatingText(this.player.x, 495, 'TOXIC GAS! -50', '#a8ff35');
+                    this.gasBubbleEmitter.explode(14, this.player.x, 540);
+                    this.cameras.main.shake(160, 0.012);
+                    this.cameras.main.flash(180, 90, 220, 40);
+                    this.hurtTimerMs = 450;
 
                     const ropes = this.ropes.getChildren().filter(r => r.active);
                     if (ropes.length > 0) {
-                        // Pick rope whose span covers mid-screen cleanly
                         ropes.sort((a, b) => a.y - b.y);
                         const safeRope = ropes[0];
                         this.attachedRope = safeRope;
-                        this.player.x = safeRope.x;
+                        this.player.setFlipX(false);
+                        this.player.x = safeRope.x - this.ropeSideOffset;
                         this.player.y = Math.max(safeRope.y + 80, Math.min(300, safeRope.y + this.ropeLength - 180));
                         this.player.body.setVelocity(0, 0);
                         this.player.body.setGravityY(0);
-                        this.player.anims.play('hero_cling', true);
+                        this.player.setAngle(0);
+                        this.player.anims.play('hero_hurt', true);
+                        this.tweens.add({
+                            targets: this.player, alpha: 0.35, yoyo: true, repeat: 4, duration: 85,
+                            onComplete: () => { this.player.alpha = 1; }
+                        });
                     } else {
                         this.player.y = 140;
                         this.player.body.setVelocity(0, 0);
@@ -223,28 +316,59 @@
                     }
                 });
 
-                // 1. Mid-air swing: grab overlapping rope
+                // 1. Mid-air chasm leap: 3-phase jump arc animation + dynamic velocity tilt + grab rope
                 if (this.attachedRope === null) {
-                    this.player.anims.play('hero_swing', true);
+                    const vy = this.player.body.velocity.y;
+                    const vx = this.player.body.velocity.x;
+                    if (vy < -140) this.player.anims.play('hero_leap_up', true);
+                    else if (vy < 140) this.player.anims.play('hero_leap_apex', true);
+                    else this.player.anims.play('hero_leap_fall', true);
+
+                    const targetTilt = Phaser.Math.Clamp(vx * 0.028 + vy * 0.01, -16, 16);
+                    this.player.setAngle(Phaser.Math.Linear(this.player.angle, targetTilt, 0.22));
+                    if (Math.random() < 0.35) {
+                        this.sparkEmitter.emitParticleAt(this.player.x, this.player.y + 10, 1);
+                    }
 
                     this.physics.overlap(this.player, this.ropes, (player, rope) => {
                         if (rope === this.lastRope && time - this.lastJumpTime < 300) return;
                         if (player.y > rope.y && player.y < rope.y + this.ropeLength) {
+                            const entryDir = Math.sign(player.body.velocity.x) || 1;
                             this.attachedRope = rope;
                             this.player.setVelocity(0, 0);
                             this.player.setGravityY(0);
-                            this.player.x = rope.x;
+                            this.player.setFlipX(entryDir < 0);
+                            this.player.x = rope.x + (this.player.flipX ? this.ropeSideOffset : -this.ropeSideOffset);
                             this.player.anims.play('hero_cling', true);
+
+                            // Tactile elastic catch swing & squash-stretch pop!
+                            this.swingAngle = entryDir * 15;
+                            this.tweens.add({
+                                targets: this,
+                                swingAngle: 0,
+                                duration: 480,
+                                ease: 'Elastic.easeOut'
+                            });
+                            this.tweens.add({
+                                targets: this.player,
+                                scaleX: 1.03,
+                                scaleY: 0.88,
+                                duration: 90,
+                                yoyo: true,
+                                ease: 'Quad.easeOut',
+                                onComplete: () => { this.player.setScale(0.95); }
+                            });
+
                             if (rope !== this.lastRope && this.lastRope !== null) {
                                 this.score += 50;
                                 this.scoreText.setText('SCORE: ' + this.score);
-                                this.sparkEmitter.explode(16, player.x, player.y);
-                                this.floatingText(player.x, player.y - 45, 'ROPE CATCH! +50', '#39ff14');
+                                this.sparkEmitter.explode(18, rope.x, player.y - 34);
+                                this.floatingText(rope.x, player.y - 54, 'ROPE CATCH! +50', '#39ff14');
                             }
                         }
                     });
                 }
-                // 2. Attached to rope: climb (tap-impulse OR hold!) & swing
+                // 2. Attached to rope: energetic hand-over-hand climb + natural rope sway & leap anticipation
                 else {
                     if (!this.attachedRope.active || this.player.y > this.attachedRope.y + this.ropeLength) {
                         this.attachedRope = null;
@@ -252,13 +376,6 @@
                         return;
                     }
 
-                    // Each discrete tap (High Knee / Jump / Bicep Curl / Space) grants a 280 ms climb burst!
-                    if (Phaser.Input.Keyboard.JustDown(this.spaceBar) || Phaser.Input.Keyboard.JustDown(this.cursors.up)) {
-                        this.climbImpulseMs = 280;
-                        this.score += 10;
-                        this.scoreText.setText('SCORE: ' + this.score);
-                        this.sparkEmitter.emitParticleAt(this.player.x, this.player.y - 20, 4);
-                    }
                     if (this.climbImpulseMs > 0) this.climbImpulseMs = Math.max(0, this.climbImpulseMs - delta);
 
                     // Downward rope drift scales with D so player stays locked to the rope!
@@ -268,23 +385,35 @@
                     if ((this.cursors.up.isDown || this.spaceBar.isDown || this.climbImpulseMs > 0) && this.player.y > this.attachedRope.y + 44) {
                         targetVelocityY = -310;
                         isClimbing = true;
-                        this.player.anims.play('hero_climb', true);
+                    }
+
+                    if (this.hurtTimerMs > 0) {
+                        this.player.anims.play('hero_hurt', true);
+                    } else if (isClimbing) {
+                        this.player.anims.play('hero_rope_climb', true);
                     } else {
                         this.player.anims.play('hero_cling', true);
                     }
 
+                    // Subtle living rope sway + slight lean toward the next rope when near the top
+                    let other = null;
+                    this.ropes.getChildren().forEach(r => {
+                        if (r !== this.attachedRope && r.active && (!other || Math.abs(r.x - this.attachedRope.x) < Math.abs(other.x - this.attachedRope.x))) other = r;
+                    });
+                    const nearTop = this.player.y < this.attachedRope.y + 180;
+                    const leanBias = (other && nearTop && Math.abs(other.x - this.attachedRope.x) > 60)
+                        ? (other.x < this.attachedRope.x ? -5 : 5)
+                        : 0;
+                    const idleSway = isClimbing ? Math.sin(time * 0.018) * 3.0 : Math.sin(time * 0.0032) * 2.4;
+                    this.player.setAngle(this.swingAngle + idleSway + leanBias);
+
                     this.player.setVelocityY(targetVelocityY);
-                    this.player.x = this.attachedRope.x;
+                    this.player.x = this.attachedRope.x + (this.player.flipX ? this.ropeSideOffset : -this.ropeSideOffset);
 
                     // Coach cue
                     if (window.Coach) {
-                        let other = null;
-                        this.ropes.getChildren().forEach(r => {
-                            if (r !== this.attachedRope && r.active && (!other || Math.abs(r.x - this.player.x) < Math.abs(other.x - this.player.x))) other = r;
-                        });
-                        const nearTop = this.player.y < this.attachedRope.y + 180;
-                        const want = (other && nearTop && Math.abs(other.x - this.player.x) > 60)
-                            ? (other.x < this.player.x ? 'leanLeft' : 'leanRight')
+                        const want = (other && nearTop && Math.abs(other.x - this.attachedRope.x) > 60)
+                            ? (other.x < this.attachedRope.x ? 'leanLeft' : 'leanRight')
                             : 'highKnee';
                         if (want !== this._coachMove) {
                             this._coachMove = want;
@@ -292,25 +421,6 @@
                             else if (want === 'leanLeft') window.Coach.cue('LEAN LEFT!', 'Lean left');
                             else window.Coach.cue('LEAN RIGHT!', 'Lean right');
                         }
-                    }
-
-                    // Swing Left / Right
-                    if (Phaser.Input.Keyboard.JustDown(this.cursors.left)) {
-                        this.player.setFlipX(true);
-                        this.lastRope = this.attachedRope;
-                        this.lastJumpTime = time;
-                        this.attachedRope = null;
-                        this.climbImpulseMs = 0;
-                        this.player.setGravityY(1200);
-                        this.player.setVelocity(-410, -520);
-                    } else if (Phaser.Input.Keyboard.JustDown(this.cursors.right)) {
-                        this.player.setFlipX(false);
-                        this.lastRope = this.attachedRope;
-                        this.lastJumpTime = time;
-                        this.attachedRope = null;
-                        this.climbImpulseMs = 0;
-                        this.player.setGravityY(1200);
-                        this.player.setVelocity(410, -520);
                     }
                 }
             }

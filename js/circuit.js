@@ -8,18 +8,18 @@ const WORKOUT_PROGRAM = {
     name: 'FULL-BODY INTERMEDIATE',
     phases: [
         { name: 'WARM-UP', color: 'var(--success-green)', work: 30, rest: 12, target: 0.40, games: [
-            { file: 'games/jetpack-flappy.html',   exercise: 'ARM CIRCLES',  target: 'Shoulders / Mobility' },
-            { file: 'games/hoverboard-alley.html', exercise: 'TORSO TWISTS', target: 'Core / Mobility' },
-            { file: 'games/industrial-rope.html',  exercise: 'HIGH KNEES',   target: 'Cardio / Hip Warmup' }
+            { file: 'games/jetpack-flappy.html',   exercise: 'ARM RAISES & BLASTS', target: 'Shoulders / Mobility' },
+            { file: 'games/hoverboard-alley.html', exercise: 'SIDE LEANS & HOPS',   target: 'Obliques / Balance' },
+            { file: 'games/industrial-rope.html',  exercise: 'HIGH KNEES & CURLS',  target: 'Cardio / Biceps' }
         ]},
         { name: 'HIIT', color: 'var(--primary-neon-pink)', work: 40, rest: 20, target: 0.60, games: [
-            { file: 'games/rooftop-runner.html', exercise: 'JUMPS & SQUATS',         target: 'Legs / Cardio' },
-            { file: 'games/street-brawler.html', exercise: 'COMBAT HIIT (UPPERCUTS)', target: 'Arms / Shoulders' },
-            { file: 'games/wall-climber.html',   exercise: 'JACKS & CROSS PUNCHES',  target: 'Full Body / Core' }
+            { file: 'games/rooftop-runner.html', exercise: 'PARKOUR HIIT (JUMP / SLIDE / PUNCH)', target: 'Legs / Full Body' },
+            { file: 'games/street-brawler.html', exercise: '5-MOVE COMBAT (JAB / UPPERCUT / KICK)', target: 'Upper Body / Core' },
+            { file: 'games/wall-climber.html',   exercise: 'WALL LEAPS & GUARD BLOCKS',           target: 'Shoulders / Plyo' }
         ]},
         { name: 'COOL-DOWN', color: 'var(--primary-cyan)', work: 35, rest: 12, target: 0.35, games: [
-            { file: 'games/cyber-train.html',      exercise: 'PUSH-UPS & SUMO HOLD', target: 'Chest / Inner Thighs' },
-            { file: 'games/hoverboard-alley.html', exercise: 'SIDE CRUNCHES',        target: 'Obliques' }
+            { file: 'games/cyber-train.html',      exercise: 'PUSH-UPS & SQUAT HOLDS', target: 'Chest / Legs' },
+            { file: 'games/hoverboard-alley.html', exercise: 'OBLIQUE CARVES',         target: 'Core / Cool-Down' }
         ]}
     ]
 };

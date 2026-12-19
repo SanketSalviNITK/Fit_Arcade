@@ -29,9 +29,10 @@
     <link rel="stylesheet" href="../css/game-frame.css">
     <script>
         window.MOTION_MAP = {
-            pushup:     { type: 'hold', code: 'Space',     keyCode: 32, key: ' ',         state: 'isPushingFront' },
-            wideStance: { type: 'hold', code: 'ArrowDown', keyCode: 40, key: 'ArrowDown', state: 'isWideStance' },
-            squat:      { type: 'hold', code: 'ArrowDown', keyCode: 40, key: 'ArrowDown', state: 'isSquatting' }
+            pushup:       { type: 'hold', code: 'Space',     keyCode: 32, key: ' ',         state: 'isPushingFront' },
+            armsOverhead: { type: 'hold', code: 'Space',     keyCode: 32, key: ' ',         state: 'isArmsOverhead' },
+            squat:        { type: 'hold', code: 'ArrowDown', keyCode: 40, key: 'ArrowDown', state: 'isSquatting' },
+            wideStance:   { type: 'hold', code: 'ArrowDown', keyCode: 40, key: 'ArrowDown', state: 'isWideStance' }
         };
     </script>
     <script src="../js/motion-bridge.js"></script>
@@ -240,8 +241,8 @@
                 }
 
                 // True holdable 3-state control: hold Space/Up for high plank over wires, hold Down to flatten!
-                const holdFlat = this.cursors.down.isDown || !!(window.poseDetector && (window.poseDetector.posture.isWideStance || window.poseDetector.posture.isSquatting));
-                const holdUp = this.spaceBar.isDown || this.cursors.up.isDown || !!(window.poseDetector && window.poseDetector.posture.isPushingFront);
+                const holdFlat = this.cursors.down.isDown || !!(window.poseDetector && (window.poseDetector.posture.isSquatting || window.poseDetector.posture.isWideStance));
+                const holdUp = this.spaceBar.isDown || this.cursors.up.isDown || !!(window.poseDetector && (window.poseDetector.posture.isPushingFront || window.poseDetector.posture.isArmsOverhead));
 
                 if (holdFlat) {
                     this.playerState = 'flat';
@@ -275,7 +276,7 @@
                     if (!obs.coached && obs.isActiveObstacle && obs.x > 330 && obs.x < 480) {
                         obs.coached = true;
                         if (window.Coach) {
-                            if (obs.obsType === 'high') window.Coach.cue('WIDE STANCE!', 'Wide stance');
+                            if (obs.obsType === 'high') window.Coach.cue('SQUAT!', 'Squat to flatten');
                             else if (obs.obsType === 'low') window.Coach.cue('PUSH UP!', 'Push up');
                         }
                     }

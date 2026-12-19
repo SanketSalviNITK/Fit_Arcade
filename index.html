@@ -3,344 +3,380 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>FIT-ARCADE // Motion Workout Games</title>
-    <!-- CSS Stylesheet -->
+    <title>FIT-ARCADE — Motion &amp; Arcade Workout Deck</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ffb800'/%3E%3Crect x='6' y='8' width='20' height='16' rx='2' fill='none' stroke='%230b0e14' stroke-width='2.6'/%3E%3Cpath d='M12 13v6M9 16h6' stroke='%230b0e14' stroke-width='2.4' stroke-linecap='square'/%3E%3Ccircle cx='20' cy='14.5' r='1.4' fill='%230b0e14'/%3E%3Ccircle cx='22.5' cy='17.5' r='1.4' fill='%230b0e14'/%3E%3C/svg%3E">
     <link rel="stylesheet" href="css/style.css">
-    
+
     <!-- MediaPipe Pose and Camera CDNs -->
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
 </head>
-<body>
-    <!-- Ambient animated background: drifting aurora + perspective synthwave grid -->
+<body class="mode-exergame">
+    <!-- Subtle tactile dot-grid backdrop (no glowing purple fog) -->
     <div id="bg-fx" aria-hidden="true"></div>
 
-    <!-- CRT Overlay Filter for Retro Arcade Feel -->
-    <div class="crt-overlay"></div>
-
-    <!-- Arcade Header -->
+    <!-- ================= TOP BAR ================= -->
     <header class="arcade-header">
-        <div>
-            <h1 class="arcade-title">FIT-ARCADE</h1>
-            <div class="arcade-subtitle">MOTION-CONTROLLED WORKOUT CABIN</div>
+        <div class="brand-lockup" onclick="app.goToHome()" role="button" tabindex="0" aria-label="FIT-ARCADE Home">
+            <span class="brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square">
+                    <rect x="3" y="4" width="18" height="16" rx="2"/>
+                    <path d="M8 10v4M6 12h4M15.5 10.5h.01M17.5 13.5h.01"/>
+                </svg>
+            </span>
+            <div>
+                <h1 class="arcade-title">FIT-ARCADE</h1>
+                <div class="arcade-subtitle">16-BIT EXERGAME &amp; ARCADE DECK</div>
+            </div>
         </div>
-        <div style="display: flex; gap: 1rem; align-items: center;">
-            <button id="btn-settings-open" class="btn-arcade pink" style="padding: 0.5rem 1rem; font-size: 0.65rem;">SETTINGS</button>
-            <button id="btn-sound-toggle" class="btn-arcade yellow" style="padding: 0.5rem 1rem; font-size: 0.65rem;">Sound: ON</button>
-            <div style="font-family: var(--font-pixel); font-size: 0.7rem; color: var(--text-muted); display: flex; align-items: center; gap: 0.4rem;">
-                <span class="status-dot" id="system-status-dot" style="background-color: #666; box-shadow: none;"></span>
+
+        <!-- Always-accessible Exergame <-> Keyboard segmented toggle -->
+        <div id="play-mode-switch" class="mode-switch" role="group" aria-label="Control mode">
+            <button type="button" class="mode-pill-btn active" data-play-mode="exergame" onclick="app.setPlayMode('exergame')">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/>
+                </svg>
+                <span>EXERGAME</span>
+            </button>
+            <button type="button" class="mode-pill-btn" data-play-mode="keyboard" onclick="app.setPlayMode('keyboard')">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M8 13h8"/>
+                </svg>
+                <span>KEYBOARD</span>
+            </button>
+        </div>
+
+        <div class="header-actions">
+            <button id="btn-settings-open" class="btn-ghost" title="System settings">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                </svg>
+                <span>SETTINGS</span>
+            </button>
+            <button id="btn-sound-toggle" class="btn-ghost accent-amber">Sound: ON</button>
+            <div class="status-pill" aria-live="polite">
+                <span class="status-dot" id="system-status-dot"></span>
                 <span id="system-status-text">CAMERA OFF</span>
             </div>
         </div>
     </header>
 
-    <!-- First-run onboarding: gate the camera behind a clear, explained user action.
-         (Browsers only reliably show the camera prompt on a real click.) -->
+    <!-- ================= WELCOME MODE GATE ================= -->
     <div id="welcome-overlay" class="modal-overlay active">
-        <div class="arcade-panel" style="max-width: 560px; width: 92%; text-align: center;">
-            <h1 class="arcade-title" style="font-size: 2rem; margin-bottom: 0.3rem;">FIT-ARCADE</h1>
-            <p style="color: var(--primary-cyan); font-family: var(--font-pixel); font-size: 0.68rem; letter-spacing: 1px; margin-bottom: 1.3rem;">YOUR BODY IS THE CONTROLLER</p>
-            <p style="color: #fff; font-size: 0.95rem; line-height: 1.6; margin-bottom: 1.5rem;">
-                Play arcade games by really moving — jump, squat, punch, dodge. Your webcam reads
-                your motion (and even your heart rate). It's a workout that plays like a game.
-            </p>
-            <div style="display: flex; justify-content: center; gap: 1rem; margin-bottom: 1.6rem; flex-wrap: wrap; font-family: var(--font-pixel); font-size: 0.55rem; color: var(--primary-cyan);">
-                <div style="min-width: 92px;"><div style="font-size: 1.7rem; margin-bottom: 0.45rem;">📷</div>ALLOW<br>CAMERA</div>
-                <div style="min-width: 92px;"><div style="font-size: 1.7rem; margin-bottom: 0.45rem;">🧍</div>CALIBRATE<br>YOUR MOVES</div>
-                <div style="min-width: 92px;"><div style="font-size: 1.7rem; margin-bottom: 0.45rem;">🔥</div>PLAY &amp;<br>SWEAT</div>
+        <div class="welcome-card">
+            <div class="welcome-header">
+                <div class="welcome-kicker">7 HANDCRAFTED 16-BIT ARCADE GAMES</div>
+                <h1 class="welcome-logo">FIT-ARCADE</h1>
+                <p class="welcome-lead">Choose how you want to play tonight. You can switch between webcam exergaming and keyboard controls anytime from the top bar.</p>
             </div>
-            <button id="btn-welcome-start" class="btn-arcade yellow" style="width: 100%; font-size: 0.9rem; padding: 0.9rem;" onclick="app.startExperience()">▶ ENABLE CAMERA &amp; PLAY</button>
-            <button id="btn-welcome-keyboard" class="btn-arcade" style="width: 100%; margin-top: 0.75rem; font-size: 0.68rem; padding: 0.7rem;" onclick="app.startKeyboardMode()">⌨ PLAY WITH KEYBOARD (NO CAMERA)</button>
-            <p id="welcome-status" style="min-height: 1.1rem; margin-top: 1rem; font-family: var(--font-pixel); font-size: 0.6rem; color: var(--text-muted);"></p>
-            <p style="margin-top: 0.7rem; font-size: 0.72rem; color: var(--text-muted); line-height: 1.5;">
-                🔒 Private by design — all camera processing happens in your browser. No video is ever uploaded.
-            </p>
+
+            <div class="welcome-modes">
+                <!-- Option 1: Exergame (Camera) -->
+                <div class="welcome-mode-card featured">
+                    <div class="mode-badge amber">RECOMMENDED WORKOUT</div>
+                    <div class="mode-icon-row">
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/>
+                        </svg>
+                        <h2>EXERGAME · CAMERA</h2>
+                    </div>
+                    <p>Your body is the controller. Jump, squat, punch, guard, and lean in front of your webcam with optional live heart-rate zones.</p>
+                    <ul class="mode-points">
+                        <li>Real-time full-body pose tracking (MediaPipe)</li>
+                        <li>Quick 30-second range-of-motion calibration</li>
+                        <li>100% private — video never leaves your browser</li>
+                    </ul>
+                    <button id="btn-welcome-start" class="btn-arcade yellow" onclick="app.startExperience()">ENABLE CAMERA &amp; PLAY</button>
+                </div>
+
+                <!-- Option 2: Keyboard (Arcade) -->
+                <div class="welcome-mode-card">
+                    <div class="mode-badge cyan">INSTANT DESK PLAY</div>
+                    <div class="mode-icon-row">
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M8 13h8"/>
+                        </svg>
+                        <h2>KEYBOARD · ARCADE</h2>
+                    </div>
+                    <p>No camera or standing space needed. Play all 7 games and the full circuit immediately with responsive arcade keyboard controls.</p>
+                    <ul class="mode-points">
+                        <li>Zero setup — jump straight into any cartridge</li>
+                        <li>Clean keycap HUD tailored for each game</li>
+                        <li>Full XP, streaks, circuits &amp; summary cards</li>
+                    </ul>
+                    <button id="btn-welcome-keyboard" class="btn-arcade" onclick="app.startKeyboardMode()">PLAY WITH KEYBOARD</button>
+                </div>
+            </div>
+
+            <p id="welcome-status" class="welcome-status"></p>
+            <div class="welcome-footer">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                </svg>
+                <span>All pose &amp; heart-rate processing runs strictly on-device in your browser. Nothing is uploaded.</span>
+            </div>
         </div>
     </div>
 
-    <!-- Settings Modal Overlay -->
+    <!-- ================= SETTINGS MODAL ================= -->
     <div id="settings-modal" class="modal-overlay">
         <div class="arcade-panel settings-panel">
             <div class="panel-header">
                 <span>SYSTEM SETTINGS</span>
-                <button id="btn-settings-close" class="btn-arcade pink" style="padding: 0.35rem 0.8rem; font-size: 0.6rem;">CLOSE</button>
+                <button id="btn-settings-close" class="btn-ghost danger">CLOSE</button>
             </div>
-            
-            <div style="display: flex; flex-direction: column; gap: 2rem;">
+
+            <div class="settings-sections">
                 <!-- Audio Controls -->
                 <div class="settings-group">
-                    <h3 style="font-family: var(--font-pixel); font-size: 0.8rem; color: var(--accent-yellow); margin-bottom: 1rem;">AUDIO</h3>
+                    <h3 class="settings-heading amber">AUDIO</h3>
                     <div class="slider-row">
-                        <label>MASTER VOL</label>
+                        <label for="slider-master-vol">MASTER VOLUME</label>
                         <input type="range" id="slider-master-vol" class="neon-slider" min="0" max="1" step="0.1" value="1">
                     </div>
                     <div class="slider-row">
-                        <label>SFX VOL</label>
+                        <label for="slider-sfx-vol">SFX VOLUME</label>
                         <input type="range" id="slider-sfx-vol" class="neon-slider pink" min="0" max="1" step="0.1" value="1">
                     </div>
                 </div>
 
-                <!-- Accessibility Controls -->
+                <!-- Accessibility & Tracking Controls -->
                 <div class="settings-group">
-                    <h3 style="font-family: var(--font-pixel); font-size: 0.8rem; color: var(--primary-cyan); margin-bottom: 1rem;">ACCESSIBILITY</h3>
+                    <h3 class="settings-heading cyan">EXERGAME SENSITIVITY</h3>
                     <div class="slider-row">
-                        <label>JUMP SENSITIVITY</label>
+                        <label for="slider-jump-sens">JUMP SENSITIVITY</label>
                         <input type="range" id="slider-jump-sens" class="neon-slider" min="0.5" max="2.0" step="0.1" value="1.0">
                     </div>
                     <div class="slider-row">
-                        <label>SQUAT SENSITIVITY</label>
+                        <label for="slider-squat-sens">SQUAT SENSITIVITY</label>
                         <input type="range" id="slider-squat-sens" class="neon-slider" min="0.5" max="2.0" step="0.1" value="1.0">
                     </div>
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 1rem;">
-                        <label style="font-size: 0.85rem; color: #fff;">SEATED MODE (Bypass lower-body)</label>
+                    <div class="toggle-row">
+                        <label for="toggle-seated-mode">SEATED MODE (Bypass lower-body moves)</label>
                         <input type="checkbox" id="toggle-seated-mode" class="neon-toggle">
                     </div>
                 </div>
 
-                <!-- Biometrics: personalize HR zones + the effort model -->
+                <!-- Biometrics -->
                 <div class="settings-group">
-                    <h3 style="font-family: var(--font-pixel); font-size: 0.8rem; color: var(--primary-neon-pink); margin-bottom: 1rem;">BIOMETRICS</h3>
+                    <h3 class="settings-heading crimson">BIOMETRICS</h3>
                     <div class="slider-row">
-                        <label>AGE (sets HR zones)</label>
+                        <label for="input-age">AGE (HR zones)</label>
                         <input type="number" id="input-age" class="neon-number" min="10" max="99" value="30">
                     </div>
                     <div class="slider-row">
-                        <label>RESTING HR (bpm)</label>
+                        <label for="input-resthr">RESTING HR (bpm)</label>
                         <input type="number" id="input-resthr" class="neon-number" min="35" max="110" value="65">
                     </div>
                     <div class="slider-row">
-                        <label>FITNESS LEVEL</label>
-                        <select id="input-fitness" class="neon-number" style="width: auto; padding: 0.4rem 0.5rem;">
+                        <label for="input-fitness">FITNESS LEVEL</label>
+                        <select id="input-fitness" class="neon-number select-field">
                             <option value="beginner">Beginner</option>
                             <option value="intermediate" selected>Intermediate</option>
                             <option value="advanced">Advanced</option>
                         </select>
                     </div>
                     <div class="slider-row">
-                        <label>HEIGHT cm <span style="color: var(--text-muted);">(optional)</span></label>
+                        <label for="input-height">HEIGHT cm <span class="muted">(optional)</span></label>
                         <input type="number" id="input-height" class="neon-number" min="100" max="230" placeholder="—">
                     </div>
                     <div class="slider-row">
-                        <label>WEIGHT kg <span style="color: var(--text-muted);">(optional — better calories)</span></label>
+                        <label for="input-weight">WEIGHT kg <span class="muted">(optional — calories)</span></label>
                         <input type="number" id="input-weight" class="neon-number" min="25" max="250" placeholder="—">
                     </div>
                     <div class="slider-row">
                         <label>BMI</label>
-                        <span id="bmi-readout" style="font-family: var(--font-pixel); font-size: 0.72rem; color: var(--text-muted);">—</span>
+                        <span id="bmi-readout" class="mono-readout muted">—</span>
                     </div>
                     <div class="slider-row">
                         <label>BASELINE PACE</label>
-                        <span id="pace-readout" style="font-family: var(--font-pixel); font-size: 0.72rem; color: var(--primary-cyan); text-shadow: 0 0 8px var(--primary-cyan);">1.00x</span>
+                        <span id="pace-readout" class="mono-readout cyan">1.00x</span>
                     </div>
-                    <p style="font-size: 0.62rem; color: var(--text-muted); margin-top: 0.4rem; line-height: 1.5;">All optional — used only on this device to tune zones, pace and calorie estimates.</p>
+                    <p class="settings-note">Stored only on this device to personalize heart-rate zones, obstacle pacing, and calorie estimates.</p>
                 </div>
 
-                <!-- Research Logging: OFF by default. Captures pose + physiology labels,
-                     time-stamped for later pairing with an external WiFi/CSI sensing node. -->
+                <!-- Research Logging -->
                 <div class="settings-group">
-                    <h3 style="font-family: var(--font-pixel); font-size: 0.8rem; color: var(--success-green); margin-bottom: 1rem;">RESEARCH LOGGING</h3>
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-                        <label style="font-size: 0.85rem; color: #fff;">ENABLE LOGGING (pose + physio labels)</label>
+                    <h3 class="settings-heading emerald">RESEARCH LOGGING</h3>
+                    <div class="toggle-row">
+                        <label for="toggle-research-logging">ENABLE LOGGING (pose + physiology labels)</label>
                         <input type="checkbox" id="toggle-research-logging" class="neon-toggle">
                     </div>
-                    <div class="slider-row">
-                        <label>COLLECTOR URL (optional — live stream)</label>
-                        <input type="text" id="input-research-collector" class="neon-number" style="width: 100%;" placeholder="http://192.168.1.50:8787">
+                    <div class="slider-row stack">
+                        <label for="input-research-collector">COLLECTOR URL (optional — live stream)</label>
+                        <input type="text" id="input-research-collector" class="neon-number full" placeholder="http://192.168.1.50:8787">
                     </div>
-                    <button id="btn-research-download" class="btn-arcade yellow" style="width: 100%; padding: 0.6rem; font-size: 0.7rem;">DOWNLOAD LOG (.jsonl)</button>
-                    <p style="font-size: 0.65rem; color: var(--text-muted); margin-top: 0.7rem; line-height: 1.5;">Off by default and zero overhead when disabled. See docs/research-logging.md.</p>
+                    <button id="btn-research-download" class="btn-arcade yellow compact">DOWNLOAD LOG (.jsonl)</button>
+                    <p class="settings-note">Off by default with zero runtime overhead when disabled. See docs/research-logging.md.</p>
                 </div>
             </div>
         </div>
     </div>
 
     <div class="app-container">
-        
+
         <!-- ================= HOME DASHBOARD ================= -->
         <main id="screen-home" class="screen active">
-            <div class="dashboard-grid">
-                <!-- Left Panel: Workout Regimes & Quick Play -->
-                <div style="display: flex; flex-direction: column; gap: 2rem;">
-                    <!-- Progress / Profile -->
-                    <div class="arcade-panel">
-                        <div class="panel-header">
-                            <span>YOUR PROGRESS</span>
-                            <span id="prog-streak" class="prog-streak">NO STREAK YET</span>
+
+            <!-- Top Featured Strip: Circuit Hero + Player Profile -->
+            <section class="hero-strip">
+                <div class="circuit-hero">
+                    <div class="circuit-hero-top">
+                        <div>
+                            <div class="hero-kicker">GUIDED FULL-BODY SESSION</div>
+                            <h2 class="hero-title">WARM-UP &rarr; HIIT &rarr; COOL-DOWN</h2>
+                            <p class="hero-copy">Rotate through all 7 arcade stages with automatic rest breaks, adaptive pacing, and a full post-workout telemetry card.</p>
                         </div>
-                        <div class="prog-level-row">
-                            <div class="prog-level-badge">LVL&nbsp;<span id="prog-level">1</span></div>
-                            <div class="prog-xp">
-                                <div class="prog-xp-bar"><div id="prog-xp-fill" class="prog-xp-fill"></div></div>
-                                <div id="prog-xp-text" class="prog-xp-text">0 / 500 XP</div>
-                            </div>
-                        </div>
-                        <div class="prog-stats">
-                            <div class="prog-stat"><span id="prog-workouts">0</span><label>WORKOUTS</label></div>
-                            <div class="prog-stat"><span id="prog-reps">0</span><label>TOTAL REPS</label></div>
-                            <div class="prog-stat"><span id="prog-cal">0</span><label>TOTAL KCAL</label></div>
-                        </div>
-                        <div id="prog-history" class="prog-history"></div>
+                        <span id="plan-duration" class="duration-pill">~8 MIN</span>
                     </div>
 
-                    <!-- Game Launcher Grid -->
-                    <div class="arcade-panel">
-                        <div class="panel-header">
-                            <span>OR PLAY A SINGLE GAME</span>
-                            <span style="font-size: 0.6rem; color: var(--accent-yellow);">7 GAMES</span>
+                    <div class="circuit-hero-controls">
+                        <div class="hero-control-group">
+                            <span class="pdc-label">LENGTH</span>
+                            <div class="pdc-stepper">
+                                <button type="button" class="pdc-btn" onclick="adjustDuration(-1)" aria-label="Decrease minutes">&minus;</button>
+                                <input id="input-duration" class="pdc-input" type="number" min="2" max="30" step="1" value="8"
+                                       onchange="onDurationChange()" title="Total circuit length in minutes">
+                                <span class="pdc-unit">MIN</span>
+                                <button type="button" class="pdc-btn" onclick="adjustDuration(1)" aria-label="Increase minutes">+</button>
+                            </div>
                         </div>
-                        
-                        <button onclick="startWorkoutFlow()" class="btn-arcade yellow" style="width: 100%; padding: 1rem; margin-bottom: 0.5rem; font-size: 1rem;">▶ START FULL-BODY CIRCUIT</button>
-                        <p style="text-align: center; font-size: 0.72rem; color: var(--text-muted); margin: 0 0 1.5rem; line-height: 1.5;">Recommended — a guided full-body session (warm-up → HIIT → cool-down). We'll calibrate first.</p>
-                        
-                        <!-- Embedded Launcher Grid using the new CSS classes -->
-                        <div class="launcher-grid" style="grid-template-columns: repeat(2, 1fr); gap: 1.5rem; padding: 0;">
-                            
-                            <!-- Game 1 -->
-                            <div class="game-card" onclick="launchMVP('games/rooftop-runner.html')" style="cursor: pointer;">
-                                <div class="game-target">Full Body / Parkour</div>
-                                <h3 class="game-title" style="font-size: 0.85rem;">ROOFTOP RUNNER</h3>
-                                <p class="game-desc" style="font-size: 0.75rem;">Sprint neon rooftops: Jump gaps, Slide under drones, Punch barriers &amp; Arms-Up overdrive.</p>
-                                <div class="btn-arcade" style="text-align: center; margin-top: auto; padding: 0.5rem; font-size: 0.65rem;">LAUNCH</div>
-                            </div>
 
-                            <!-- Game 2 -->
-                            <div class="game-card" onclick="launchMVP('games/wall-climber.html')" style="cursor: pointer;">
-                                <div class="game-target">Shoulders / Lats</div>
-                                <h3 class="game-title" style="font-size: 0.85rem;">NEON WALL CLIMBER</h3>
-                                <p class="game-desc" style="font-size: 0.75rem;">Scale a massive skyscraper using Jumping Jacks and Lateral Punches.</p>
-                                <div class="btn-arcade" style="text-align: center; margin-top: auto; padding: 0.5rem; font-size: 0.65rem;">LAUNCH</div>
+                        <div class="hero-control-group">
+                            <span class="mmc-label">PACING</span>
+                            <div class="mmc-seg" id="mmc-seg" role="group" aria-label="Movement pacing">
+                                <button type="button" class="mmc-opt" data-mode="random" onclick="setRhythmMode('random')" title="Varied, game-driven obstacle timing">RANDOM</button>
+                                <button type="button" class="mmc-opt" data-mode="rhythmic" onclick="setRhythmMode('rhythmic')" title="Beat-synced obstacles matched to the soundtrack">RHYTHMIC</button>
                             </div>
-
-                            <!-- Game 3 -->
-                            <div class="game-card" onclick="launchMVP('games/industrial-rope.html')" style="cursor: pointer;">
-                                <div class="game-target">Endurance / Core</div>
-                                <h3 class="game-title" style="font-size: 0.85rem;">INDUSTRIAL ROPE</h3>
-                                <p class="game-desc" style="font-size: 0.75rem;">Climb heavy cables with High Knees and Skater Jumps.</p>
-                                <div class="btn-arcade" style="text-align: center; margin-top: auto; padding: 0.5rem; font-size: 0.65rem;">LAUNCH</div>
-                            </div>
-
-                            <!-- Game 4 -->
-                            <div class="game-card" onclick="launchMVP('games/street-brawler.html')" style="cursor: pointer;">
-                                <div class="game-target">Combat / Full Body</div>
-                                <h3 class="game-title" style="font-size: 0.85rem;">STREET BRAWLER</h3>
-                                <p class="game-desc" style="font-size: 0.75rem;">5-move neon combat: Jabs, armor-breaking Uppercuts, low Kicks, Guard shield &amp; Squats.</p>
-                                <div class="btn-arcade" style="text-align: center; margin-top: auto; padding: 0.5rem; font-size: 0.65rem;">LAUNCH</div>
-                            </div>
-
-                            <!-- Game 5 -->
-                            <div class="game-card" onclick="launchMVP('games/cyber-train.html')" style="cursor: pointer;">
-                                <div class="game-target">Chest / Triceps</div>
-                                <h3 class="game-title" style="font-size: 0.85rem;">CYBER-TRAIN CRAWL</h3>
-                                <p class="game-desc" style="font-size: 0.75rem;">Crawl atop a speeding train doing Push-ups and Planks.</p>
-                                <div class="btn-arcade" style="text-align: center; margin-top: auto; padding: 0.5rem; font-size: 0.65rem;">LAUNCH</div>
-                            </div>
-
-                            <!-- Game 6 -->
-                            <div class="game-card" onclick="launchMVP('games/jetpack-flappy.html')" style="cursor: pointer;">
-                                <div class="game-target">Shoulders / Aerobic</div>
-                                <h3 class="game-title" style="font-size: 0.85rem;">JETPACK FLAPPY</h3>
-                                <p class="game-desc" style="font-size: 0.75rem;">Manage altitude via rapid Arm Circles to fly through gaps.</p>
-                                <div class="btn-arcade" style="text-align: center; margin-top: auto; padding: 0.5rem; font-size: 0.65rem;">LAUNCH</div>
-                            </div>
-
-                            <!-- Game 7 -->
-                            <div class="game-card" onclick="launchMVP('games/hoverboard-alley.html')" style="cursor: pointer; grid-column: 1 / -1;">
-                                <div class="game-target">Obliques / Core</div>
-                                <h3 class="game-title" style="font-size: 0.85rem;">HOVERBOARD ALLEY</h3>
-                                <p class="game-desc" style="font-size: 0.75rem;">Pilot down a narrow alley. Perform Standing Side Crunches to steer left and right to dodge obstacles.</p>
-                                <div class="btn-arcade pink" style="text-align: center; margin-top: auto; padding: 0.5rem; font-size: 0.65rem;">LAUNCH</div>
-                            </div>
-
                         </div>
+
+                        <button onclick="startWorkoutFlow()" class="btn-arcade yellow hero-cta">
+                            <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                            <span>START CIRCUIT</span>
+                        </button>
                     </div>
                 </div>
 
-                <!-- Right column: webcam setup + today's plan -->
-                <div class="home-right">
-                    <!-- Camera & Calibration Quick Preview -->
-                    <div class="arcade-panel" style="display: flex; flex-direction: column; gap: 1.5rem;">
+                <!-- Compact Player Progress Card -->
+                <div class="arcade-panel progress-card">
+                    <div class="panel-header">
+                        <span>PLAYER RECORD</span>
+                        <span id="prog-streak" class="prog-streak">NO STREAK YET</span>
+                    </div>
+                    <div class="prog-level-row">
+                        <div class="prog-level-badge">LVL&nbsp;<span id="prog-level">1</span></div>
+                        <div class="prog-xp">
+                            <div class="prog-xp-bar"><div id="prog-xp-fill" class="prog-xp-fill"></div></div>
+                            <div id="prog-xp-text" class="prog-xp-text">0 / 500 XP</div>
+                        </div>
+                    </div>
+                    <div class="prog-stats">
+                        <div class="prog-stat"><span id="prog-workouts">0</span><label>SESSIONS</label></div>
+                        <div class="prog-stat"><span id="prog-reps">0</span><label>REPS</label></div>
+                        <div class="prog-stat"><span id="prog-cal">0</span><label>KCAL</label></div>
+                    </div>
+                    <div id="prog-history" class="prog-history"></div>
+                </div>
+            </section>
+
+            <!-- Main Workspace: 16-Bit Cartridge Grid + Mode-Aware Side Rail -->
+            <div class="dashboard-grid">
+                <section class="library-section">
+                    <div class="section-bar">
+                        <div class="section-bar-left">
+                            <h2 class="section-title">ARCADE CARTRIDGES</h2>
+                            <span class="section-count">7 GAMES</span>
+                        </div>
+                        <div class="section-mode-hint">
+                            <span class="exergame-only">Showing camera body movements</span>
+                            <span class="keyboard-only">Showing keyboard arcade bindings</span>
+                        </div>
+                    </div>
+                    <!-- Populated dynamically by renderGameGrid() in js/hub.js -->
+                    <div id="game-grid" class="launcher-grid"></div>
+                </section>
+
+                <!-- Mode-Aware Right Rail -->
+                <aside class="home-right">
+                    <!-- Exergame Mode: Live Webcam Monitor -->
+                    <div class="arcade-panel exergame-only">
                         <div class="panel-header">
-                            <span>WEBCAM SETUP</span>
+                            <span>CAMERA MONITOR</span>
+                            <span class="panel-tag emerald">EXERGAME</span>
                         </div>
 
                         <div class="camera-preview-box">
                             <div id="home-camera-loading" class="camera-loading-overlay">
                                 <div class="spinner"></div>
-                                <p style="font-family: var(--font-pixel); font-size: 0.65rem; color: var(--primary-cyan);">STARTING CAMERA...</p>
+                                <p class="cam-loading-text">STARTING CAMERA...</p>
                             </div>
                             <video id="home-video" autoplay muted playsinline></video>
                             <canvas id="home-canvas"></canvas>
                         </div>
 
-                        <div style="text-align: center;">
-                            <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1.2rem; line-height: 1.4;">
-                                Calibrate once so the games learn your range of motion (~30s). Stand 5–8 feet back until your head, arms, and hips are all in frame.
-                            </p>
-                            <button id="btn-goto-calibration" class="btn-arcade yellow" style="width: 100%;" onclick="app.goToCalibration()">CALIBRATE CAMERA</button>
-                        </div>
+                        <p class="rail-help-copy">
+                            Stand 5–8 ft back with your head, arms, and hips in frame. Calibrate once (~30 s) so every jump, squat, and punch feels sharp.
+                        </p>
+                        <button id="btn-goto-calibration" class="btn-arcade yellow full" onclick="app.goToCalibration()">CALIBRATE CAMERA</button>
                     </div>
 
-                    <!-- Today's Workout Plan (populated from WORKOUT_PROGRAM) -->
+                    <!-- Keyboard Mode: Desk Arcade Deck Card -->
+                    <div class="arcade-panel keyboard-only keyboard-deck-card">
+                        <div class="panel-header">
+                            <span>ARCADE DECK</span>
+                            <span class="panel-tag cyan">KEYBOARD</span>
+                        </div>
+                        <p class="rail-help-copy">
+                            Camera is off. Click any cartridge to play immediately from your keyboard — every game tracks score, reps, XP, and streaks.
+                        </p>
+                        <div class="shortcut-list">
+                            <div class="shortcut-row"><span>Skip countdown</span><kbd>SPACE</kbd></div>
+                            <div class="shortcut-row"><span>Pause / Resume</span><kbd>ESC</kbd></div>
+                            <div class="shortcut-row"><span>Core movement</span><kbd>ARROWS</kbd></div>
+                        </div>
+                        <button type="button" class="btn-arcade full" onclick="app.setPlayMode('exergame')">SWITCH TO CAMERA EXERGAME</button>
+                    </div>
+
+                    <!-- Today's Circuit Sequence -->
                     <div class="arcade-panel plan-panel">
                         <div class="panel-header">
-                            <span>TODAY'S PLAN</span>
-                            <span id="plan-duration" class="plan-duration">~8 MIN</span>
-                        </div>
-                        <div class="plan-duration-control">
-                            <span class="pdc-label">WORKOUT LENGTH</span>
-                            <div class="pdc-stepper">
-                                <button type="button" class="pdc-btn" onclick="adjustDuration(-1)" aria-label="decrease">&minus;</button>
-                                <input id="input-duration" class="pdc-input" type="number" min="2" max="30" step="1" value="8"
-                                       onchange="onDurationChange()" title="Total circuit length. Every game scales to fit.">
-                                <span class="pdc-unit">MIN</span>
-                                <button type="button" class="pdc-btn" onclick="adjustDuration(1)" aria-label="increase">+</button>
-                            </div>
-                        </div>
-                        <div class="movement-mode-control">
-                            <span class="mmc-label">MOVEMENT STYLE</span>
-                            <div class="mmc-seg" id="mmc-seg" role="group" aria-label="Movement style">
-                                <button type="button" class="mmc-opt" data-mode="random" onclick="setRhythmMode('random')" title="Obstacles arrive at varied, game-driven timing">RANDOM</button>
-                                <button type="button" class="mmc-opt" data-mode="rhythmic" onclick="setRhythmMode('rhythmic')" title="Obstacles arrive on a steady beat, synced to the game's music">RHYTHMIC</button>
-                            </div>
+                            <span>CIRCUIT SEQUENCE</span>
+                            <span class="panel-tag">8 STAGES</span>
                         </div>
                         <div id="plan-phases" class="plan-phases"></div>
-                        <button class="btn-arcade yellow" style="width: 100%; margin-top: 1.4rem;" onclick="startWorkoutFlow()">▶ START THIS WORKOUT</button>
                     </div>
-                </div>
+                </aside>
             </div>
         </main>
 
         <!-- ================= CALIBRATION SCREEN ================= -->
         <section id="screen-calibration" class="screen">
-            <div class="arcade-panel" style="max-width: 900px; margin: 0 auto;">
+            <div class="arcade-panel calibration-shell">
                 <div class="panel-header">
-                    <span>CAMERA & POSE CALIBRATION</span>
-                    <button class="btn-arcade pink" onclick="app.goToHome()" style="padding: 0.35rem 0.8rem; font-size: 0.6rem;">EXIT</button>
+                    <span>CAMERA &amp; POSE CALIBRATION</span>
+                    <button class="btn-ghost danger" onclick="app.goToHome()">EXIT</button>
                 </div>
-                
-                <div style="display: grid; grid-template-columns: 1.2fr 1fr; gap: 2rem; margin-top: 0.6rem; align-items: start;">
+
+                <div class="calibration-grid">
                     <!-- Video Calibration Window -->
-                    <div class="camera-preview-box" style="aspect-ratio: 4/3; border-color: var(--primary-neon-pink);">
+                    <div class="camera-preview-box cal-camera-box">
                         <div id="calibration-loading" class="camera-loading-overlay">
                             <div class="spinner"></div>
-                            <p style="font-family: var(--font-pixel); font-size: 0.65rem; color: var(--primary-neon-pink);">INITIALIZING SKELETON DETECTOR...</p>
+                            <p class="cam-loading-text crimson">INITIALIZING POSE DETECTOR...</p>
                         </div>
                         <video id="calibration-video" autoplay muted playsinline></video>
                         <canvas id="calibration-canvas"></canvas>
                     </div>
 
-                    <!-- Step Lists & Guides -->
-                    <div style="display: flex; flex-direction: column; justify-content: space-between;">
+                    <!-- Guided Step Progress + Visual Aid -->
+                    <div class="cal-sidebar">
                         <div>
-                            <h2 style="font-family: var(--font-pixel); font-size: 0.9rem; color: #fff; margin-bottom: 0.6rem;">CALIBRATION PROTOCOL</h2>
-                            <p style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.45; margin-bottom: 0.7rem;">
-                                Let's test your movement range. Follow the prompts one move at a time.
-                            </p>
+                            <h2 class="cal-heading">RANGE-OF-MOTION SETUP</h2>
+                            <p class="cal-subcopy">Follow each prompt once so jump, squat, lean, and punch thresholds adapt to your body.</p>
 
-                            <!-- One-at-a-time progress wizard (replaces the scrolling checklist) -->
                             <div class="cal-progress" id="cal-progress">
                                 <div class="cal-progress-top">
-                                    <span class="cal-progress-label" id="cal-progress-label">STEP 1 / 21</span>
+                                    <span class="cal-progress-label" id="cal-progress-label">STEP 1 / 9</span>
                                     <span class="cal-progress-pct" id="cal-progress-pct">0%</span>
                                 </div>
                                 <div class="cal-progress-track"><div class="cal-progress-fill" id="cal-progress-fill"></div></div>
@@ -351,105 +387,41 @@
                                 <div class="cal-next-step" id="cal-next-step"></div>
                             </div>
 
+                            <!-- Hidden state-tracking elements read by AppController -->
                             <div class="cal-guide-list">
-                                <div class="cal-guide-item" id="cal-step-visible">
-                                    <span class="status-dot"></span>
-                                    <span>Body fully visible (Head & Hips in frame)</span>
-                                </div>
-                                <div class="cal-guide-item" id="cal-step-squat">
-                                    <span class="status-dot"></span>
-                                    <span>Deep Squat (0/3)</span>
-                                </div>
-                                <div class="cal-guide-item" id="cal-step-jump">
-                                    <span class="status-dot"></span>
-                                    <span>Jump (0/3)</span>
-                                </div>
-                                <div class="cal-guide-item" id="cal-step-highknee-left">
-                                    <span class="status-dot"></span>
-                                    <span>High Knee Left (0/3)</span>
-                                </div>
-                                <div class="cal-guide-item" id="cal-step-highknee-right">
-                                    <span class="status-dot"></span>
-                                    <span>High Knee Right (0/3)</span>
-                                </div>
-                                <div class="cal-guide-item" id="cal-step-kick-left">
-                                    <span class="status-dot"></span>
-                                    <span>Kick Left (0/3)</span>
-                                </div>
-                                <div class="cal-guide-item" id="cal-step-kick-right">
-                                    <span class="status-dot"></span>
-                                    <span>Kick Right (0/3)</span>
-                                </div>
-                                <div class="cal-guide-item" id="cal-step-lean-left">
-                                    <span class="status-dot"></span>
-                                    <span>Lean Left (0/3)</span>
-                                </div>
-                                <div class="cal-guide-item" id="cal-step-lean-right">
-                                    <span class="status-dot"></span>
-                                    <span>Lean Right (0/3)</span>
-                                </div>
-                                <div class="cal-guide-item" id="cal-step-punch-left">
-                                    <span class="status-dot"></span>
-                                    <span>Punch Left (0/3)</span>
-                                </div>
-                                <div class="cal-guide-item" id="cal-step-punch-right">
-                                    <span class="status-dot"></span>
-                                    <span>Punch Right (0/3)</span>
-                                </div>
-                                <div class="cal-guide-item" id="cal-step-crosspunch-left">
-                                    <span class="status-dot"></span>
-                                    <span>Cross Punch Left (0/3)</span>
-                                </div>
-                                <div class="cal-guide-item" id="cal-step-crosspunch-right">
-                                    <span class="status-dot"></span>
-                                    <span>Cross Punch Right (0/3)</span>
-                                </div>
-                                <div class="cal-guide-item" id="cal-step-guard">
-                                    <span class="status-dot"></span>
-                                    <span>Guard / Block (0/3)</span>
-                                </div>
-                                <div class="cal-guide-item" id="cal-step-uppercut-left">
-                                    <span class="status-dot"></span>
-                                    <span>Uppercut Left (0/3)</span>
-                                </div>
-                                <div class="cal-guide-item" id="cal-step-uppercut-right">
-                                    <span class="status-dot"></span>
-                                    <span>Uppercut Right (0/3)</span>
-                                </div>
-                                <div class="cal-guide-item" id="cal-step-curl-left">
-                                    <span class="status-dot"></span>
-                                    <span>Bicep Curl Left (0/3)</span>
-                                </div>
-                                <div class="cal-guide-item" id="cal-step-curl-right">
-                                    <span class="status-dot"></span>
-                                    <span>Bicep Curl Right (0/3)</span>
-                                </div>
-                                <div class="cal-guide-item" id="cal-step-widestance">
-                                    <span class="status-dot"></span>
-                                    <span>Wide Stance (0/3)</span>
-                                </div>
-                                <div class="cal-guide-item" id="cal-step-arms-overhead">
-                                    <span class="status-dot"></span>
-                                    <span>Arms Overhead (0/3)</span>
-                                </div>
-                                <div class="cal-guide-item" id="cal-step-pushup">
-                                    <span class="status-dot"></span>
-                                    <span>Standing Push-up (0/3)</span>
-                                </div>
+                                <div class="cal-guide-item" id="cal-step-visible"><span class="status-dot"></span><span>Body fully visible</span></div>
+                                <div class="cal-guide-item" id="cal-step-squat"><span class="status-dot"></span><span>Deep Squat (0/3)</span></div>
+                                <div class="cal-guide-item" id="cal-step-jump"><span class="status-dot"></span><span>Jump (0/3)</span></div>
+                                <div class="cal-guide-item" id="cal-step-highknee-left"><span class="status-dot"></span><span>High Knee Left (0/3)</span></div>
+                                <div class="cal-guide-item" id="cal-step-highknee-right"><span class="status-dot"></span><span>High Knee Right (0/3)</span></div>
+                                <div class="cal-guide-item" id="cal-step-kick-left"><span class="status-dot"></span><span>Kick Left (0/3)</span></div>
+                                <div class="cal-guide-item" id="cal-step-kick-right"><span class="status-dot"></span><span>Kick Right (0/3)</span></div>
+                                <div class="cal-guide-item" id="cal-step-lean-left"><span class="status-dot"></span><span>Lean Left (0/3)</span></div>
+                                <div class="cal-guide-item" id="cal-step-lean-right"><span class="status-dot"></span><span>Lean Right (0/3)</span></div>
+                                <div class="cal-guide-item" id="cal-step-punch-left"><span class="status-dot"></span><span>Punch Left (0/3)</span></div>
+                                <div class="cal-guide-item" id="cal-step-punch-right"><span class="status-dot"></span><span>Punch Right (0/3)</span></div>
+                                <div class="cal-guide-item" id="cal-step-crosspunch-left"><span class="status-dot"></span><span>Cross Punch Left (0/3)</span></div>
+                                <div class="cal-guide-item" id="cal-step-crosspunch-right"><span class="status-dot"></span><span>Cross Punch Right (0/3)</span></div>
+                                <div class="cal-guide-item" id="cal-step-guard"><span class="status-dot"></span><span>Guard / Block (0/3)</span></div>
+                                <div class="cal-guide-item" id="cal-step-uppercut-left"><span class="status-dot"></span><span>Uppercut Left (0/3)</span></div>
+                                <div class="cal-guide-item" id="cal-step-uppercut-right"><span class="status-dot"></span><span>Uppercut Right (0/3)</span></div>
+                                <div class="cal-guide-item" id="cal-step-curl-left"><span class="status-dot"></span><span>Bicep Curl Left (0/3)</span></div>
+                                <div class="cal-guide-item" id="cal-step-curl-right"><span class="status-dot"></span><span>Bicep Curl Right (0/3)</span></div>
+                                <div class="cal-guide-item" id="cal-step-widestance"><span class="status-dot"></span><span>Wide Stance (0/3)</span></div>
+                                <div class="cal-guide-item" id="cal-step-arms-overhead"><span class="status-dot"></span><span>Arms Overhead (0/3)</span></div>
+                                <div class="cal-guide-item" id="cal-step-pushup"><span class="status-dot"></span><span>Standing Push-up (0/3)</span></div>
                             </div>
 
-                            <!-- Interactive Visual Aid -->
                             <div class="visual-aid-container">
-                                <canvas id="visual-aid-canvas" width="240" height="120" style="display: block; width: 160px; height: 80px;"></canvas>
+                                <canvas id="visual-aid-canvas" width="240" height="120"></canvas>
                             </div>
                         </div>
 
                         <div>
-                            <div id="calibration-feedback" style="background: rgba(0, 240, 255, 0.05); border: 1px solid rgba(0, 240, 255, 0.2); border-radius: 6px; padding: 0.7rem; margin-bottom: 0.9rem; min-height: 52px; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--primary-cyan); font-family: var(--font-pixel); font-size: 0.7rem; line-height: 1.5;">
+                            <div id="calibration-feedback" class="cal-feedback">
                                 STAND STILL IN FRONT OF THE CAMERA AND PRESS 'START CALIBRATION'
                             </div>
-                            <!-- One button drives the whole flow: START CALIBRATION -> (running) -> CONTINUE/START WORKOUT -->
-                            <button id="btn-calibration-action" class="btn-arcade yellow" style="width: 100%;" onclick="app.calibrationAction()">START CALIBRATION</button>
+                            <button id="btn-calibration-action" class="btn-arcade yellow full" onclick="app.calibrationAction()">START CALIBRATION</button>
                         </div>
                     </div>
                 </div>
@@ -459,79 +431,81 @@
         <!-- ================= GAMEPLAY SCREEN ================= -->
         <section id="screen-game" class="screen">
             <div class="game-screen-layout">
-                <!-- Left: animated stick-figure demo of the move you're expected to make -->
+                <!-- Left Rail: 16-Bit Pose Coach (Nova) -->
                 <div class="game-demo-rail">
-                    <div class="rail-cam-label"><span class="status-dot" style="background: var(--primary-neon-pink); box-shadow: 0 0 8px var(--primary-neon-pink);"></span> DO THIS MOVE</div>
+                    <div class="rail-cam-label"><span class="status-dot crimson"></span> NEXT MOVE</div>
                     <div class="camera-preview-box move-demo-box">
                         <canvas id="move-demo-canvas" width="300" height="400"></canvas>
                     </div>
                     <div class="move-demo-label" id="move-demo-label">GET READY</div>
                 </div>
 
-                <!-- The neon arcade stage: marquee HUD + game viewport in one frame -->
+                <!-- Center Arcade Cabinet Stage -->
                 <div class="game-stage" id="game-stage">
-                    <!-- Marquee: game title (left) + live fitness stats (right) -->
                     <div class="game-marquee">
                         <div class="game-marquee-title" id="hud-title">FIT-ARCADE</div>
                         <div id="motion-hud" class="motion-hud">
-                            <div class="motion-hud-stat" id="hud-bpm-stat"><span class="motion-hud-label">♥ BPM</span><span id="hud-bpm" class="motion-hud-value">--</span></div>
+                            <div class="motion-hud-stat exergame-only" id="hud-bpm-stat"><span class="motion-hud-label">BPM</span><span id="hud-bpm" class="motion-hud-value">--</span></div>
                             <div class="motion-hud-stat"><span class="motion-hud-label">REPS</span><span id="hud-reps" class="motion-hud-value">0</span></div>
                             <div class="motion-hud-stat"><span class="motion-hud-label">SCORE</span><span id="hud-score" class="motion-hud-value">0</span></div>
                             <div class="motion-hud-stat"><span class="motion-hud-label">KCAL</span><span id="hud-kcal" class="motion-hud-value">0</span></div>
                             <div class="motion-hud-stat"><span class="motion-hud-label">TIME</span><span id="hud-time" class="motion-hud-value">00:00</span></div>
-                            <div class="motion-hud-stat" id="hud-effort-stat"><span class="motion-hud-label">EFFORT</span><span id="hud-effort" class="motion-hud-value">0%</span></div>
+                            <div class="motion-hud-stat exergame-only" id="hud-effort-stat"><span class="motion-hud-label">EFFORT</span><span id="hud-effort" class="motion-hud-value">0%</span></div>
                         </div>
                     </div>
 
-                    <!-- Game viewport: aspect-ratio matches the game so the canvas fills edge-to-edge -->
                     <div class="game-viewport" id="game-viewport">
-                        <!-- Circuit Manager Overlays -->
                         <div id="circuit-hud" class="circuit-hud">
                             <div class="circuit-hud-label">TIME REMAINING</div>
                             <div id="circuit-timer" class="circuit-hud-timer">00:45</div>
                         </div>
+
                         <div id="circuit-breather" class="circuit-breather">
-                            <div class="breather-title">REST & RECOVER</div>
+                            <div class="breather-title">REST &amp; RECOVER</div>
                             <div id="breather-timer" class="breather-countdown">00:15</div>
-                            <div class="breather-next-label">PREPARING NEXT MODULE:</div>
-                            <div id="breather-next-game" class="breather-next-game">INDUSTRIAL ROPE SWINGER</div>
+                            <div class="breather-next-label">UP NEXT</div>
+                            <div id="breather-next-game" class="breather-next-game">INDUSTRIAL ROPE</div>
                         </div>
-                        <!-- Step-Back 3-2-1-GO! Countdown Overlay -->
+
                         <div id="game-countdown" class="game-overlay">
                             <div id="countdown-prompt" class="game-overlay-sub">STEP BACK INTO FRAME</div>
                             <div id="countdown-num" class="countdown-num">3</div>
-                            <button type="button" class="btn-arcade" style="margin-top: 1.2rem; padding: 0.5rem 1.2rem; font-size: 0.62rem;" onclick="skipCountdown()">SKIP (SPACE)</button>
+                            <button type="button" class="btn-ghost" style="margin-top: 1.25rem;" onclick="skipCountdown()">SKIP <kbd>SPACE</kbd></button>
                         </div>
-                        <!-- Pause Overlay -->
+
                         <div id="game-pause-overlay" class="game-overlay">
                             <div class="game-overlay-title">PAUSED</div>
-                            <div class="game-overlay-sub" style="margin-bottom: 1.4rem;">CATCH YOUR BREATH · PRESS ESC TO RESUME</div>
-                            <div style="display: flex; gap: 1rem; flex-wrap: wrap; justify-content: center;">
-                                <button type="button" class="btn-arcade yellow" onclick="togglePauseMVP()">▶ RESUME</button>
+                            <div class="game-overlay-sub">PRESS ESC TO RESUME</div>
+                            <div class="overlay-btn-row">
+                                <button type="button" class="btn-arcade yellow" onclick="togglePauseMVP()">RESUME</button>
                                 <button type="button" class="btn-arcade pink" onclick="quitMVP()">FINISH &amp; SUMMARY</button>
                             </div>
                         </div>
+
                         <iframe id="game-frame" src=""></iframe>
                     </div>
                 </div>
 
-                <!-- Slim control rail: live pose feedback + pause/finish -->
+                <!-- Right Rail: Live Tracking (Exergame Only) + Structured Controls + Session Actions -->
                 <div class="game-rail">
-                    <div class="arcade-panel" style="padding: 1rem;">
-                        <div class="rail-cam-label"><span class="status-dot" style="background: var(--success-green); box-shadow: 0 0 8px var(--success-green);"></span> YOU · TRACKING</div>
-                        <div class="camera-preview-box" style="aspect-ratio: 4/3; border-style: solid;">
+                    <div class="arcade-panel rail-card exergame-only">
+                        <div class="rail-cam-label"><span class="status-dot emerald"></span> LIVE TRACKING</div>
+                        <div class="camera-preview-box cam-pip-box">
                             <video id="game-video" autoplay muted playsinline></video>
                             <canvas id="game-canvas-pose" width="640" height="480"></canvas>
                         </div>
                         <div id="live-move-badge" class="live-move-badge">READY · MOVE TO PLAY</div>
                     </div>
-                    <div class="arcade-panel pink" style="padding: 1.1rem; display: flex; flex-direction: column; gap: 0.9rem;">
+
+                    <div class="arcade-panel rail-card controls-card">
                         <div id="game-instructions-text" class="rail-instructions">
-                            <p style="color: var(--primary-neon-pink); margin-bottom: 0.6rem;">MOVE TO PLAY</p>
-                            <p style="color: #fff;">Jump, squat &amp; punch in front of the camera to control the game.</p>
+                            <div class="ctrl-head">CONTROLS</div>
+                            <p class="rail-help-copy">Launch any game to see its controls.</p>
                         </div>
-                        <button id="btn-pause-mvp" class="btn-arcade yellow" onclick="togglePauseMVP()">⏸ PAUSE</button>
-                        <button class="btn-arcade pink" onclick="quitMVP()">FINISH &amp; SUMMARY</button>
+                        <div class="rail-action-stack">
+                            <button id="btn-pause-mvp" class="btn-arcade yellow full" onclick="togglePauseMVP()">PAUSE</button>
+                            <button class="btn-arcade pink full" onclick="quitMVP()">FINISH &amp; SUMMARY</button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -540,14 +514,15 @@
         <!-- ================= WORKOUT SUMMARY SCREEN ================= -->
         <section id="screen-summary" class="screen">
             <div class="arcade-panel summary-container">
+                <div class="summary-kicker">SESSION COMPLETE</div>
                 <h2 class="summary-title" id="summary-headline">WORKOUT COMPLETE!</h2>
                 <div class="summary-subtitle" id="summary-subtitle">FULL-BODY INTERMEDIATE</div>
                 <div class="summary-xp" id="summary-xp"></div>
-                
+
                 <div class="stat-grid">
                     <div class="stat-box">
                         <h4>Total Score</h4>
-                        <p id="summary-score">000,000</p>
+                        <p id="summary-score">0</p>
                     </div>
                     <div class="stat-box">
                         <h4>Reps Performed</h4>
@@ -576,9 +551,9 @@
                 </div>
 
                 <div class="summary-actions">
-                    <button class="btn-arcade" onclick="downloadShareCard()">DOWNLOAD IMAGE</button>
+                    <button class="btn-arcade" onclick="downloadShareCard()">DOWNLOAD CARD</button>
                     <button class="btn-arcade pink" onclick="shareShareCard()">SHARE</button>
-                    <button class="btn-arcade yellow" onclick="app.goToHome()">RETURN TO MENU</button>
+                    <button class="btn-arcade yellow" onclick="app.goToHome()">BACK TO ARCADE</button>
                 </div>
             </div>
         </section>

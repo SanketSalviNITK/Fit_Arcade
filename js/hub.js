@@ -64,16 +64,156 @@ const ZONE_COLORS = {
     'PEAK':     '#ff3b3b'
 };
 
-// Per-game presentation: marquee title + aspect ratio + move instructions.
+// Per-game presentation: title, aspect ratio, authentic 16-bit banner, muscle target,
+// and structured Exergame + Keyboard controls so every card and HUD adapts to the active mode.
 const GAME_META = {
-    'games/rooftop-runner.html':   { title: 'ROOFTOP RUNNER',    ar: 2,      moves: 'JUMP over AC units &amp; gaps &bull; SQUAT to slide under drones &bull; PUNCH to smash barriers &bull; ARMS UP for overdrive' },
-    'games/wall-climber.html':     { title: 'NEON WALL CLIMBER', ar: 1.3333, moves: 'JUMP to climb &bull; CROSS PUNCH LEFT / RIGHT to leap walls &bull; GUARD to block falling debris' },
-    'games/industrial-rope.html':  { title: 'INDUSTRIAL ROPE',   ar: 1.3333, moves: 'HIGH KNEE, CURL or JUMP to climb &bull; LEAN LEFT / RIGHT to swing across ropes' },
-    'games/street-brawler.html':   { title: 'STREET BRAWLER',    ar: 1.3333, moves: 'JAB thugs &bull; UPPERCUT armored brutes &bull; KICK low crawlers &bull; GUARD or SQUAT lasers' },
-    'games/cyber-train.html':      { title: 'CYBER-TRAIN CRAWL', ar: 1.3333, moves: 'HOLD PUSH-UP to plank over wires &bull; HOLD WIDE STANCE or SQUAT to flatten under beams' },
-    'games/jetpack-flappy.html':   { title: 'JETPACK FLAPPY',    ar: 1.3333, moves: 'ARMS UP or JUMP to fire jetpack &bull; PUNCH to blast drones &bull; SQUAT to dive' },
-    'games/hoverboard-alley.html': { title: 'HOVERBOARD ALLEY',  ar: 1.3333, moves: 'LEAN LEFT / RIGHT to carve lanes &bull; JUMP to bunny-hop obstacles' }
+    'games/rooftop-runner.html': {
+        title: 'ROOFTOP RUNNER',
+        ar: 2,
+        target: 'Legs · Full-Body Parkour',
+        banner: 'assets/sprites/rooftop/city_mid.png',
+        accent: '#00e5ff',
+        desc: 'Sprint across neon skyscrapers — leap gaps, slide under drones, smash glass barriers, and grab overhead boost orbs.',
+        controls: [
+            { action: 'Jump Gaps',      short: 'Jump',     move: 'Jump',         key: 'SPACE' },
+            { action: 'Slide Drones',   short: 'Slide',    move: 'Squat (hold)', key: '↓ HOLD' },
+            { action: 'Smash Barriers', short: 'Smash',    move: 'Punch',        key: 'F / →' },
+            { action: 'Overdrive Orbs', short: 'Boost',    move: 'Arms Up',      key: '↑' }
+        ]
+    },
+    'games/street-brawler.html': {
+        title: 'STREET BRAWLER',
+        ar: 1.3333,
+        target: 'Upper Body · Combat HIIT',
+        banner: 'assets/sprites/brawler/street_bg.png',
+        accent: '#ff2a6d',
+        desc: '5-move arcade brawler — jab thugs, shatter armored brutes with uppercuts, kick low crawlers, and shield-block lasers.',
+        controls: [
+            { action: 'Jab Thugs',      short: 'Jab',      move: 'Punch L / R',    key: '← / →' },
+            { action: 'Break Armor',    short: 'Uppercut', move: 'Uppercut L / R', key: 'Q / E' },
+            { action: 'Smash Crawlers', short: 'Kick',     move: 'Kick L / R',     key: 'A / D' },
+            { action: 'Block Lasers',   short: 'Guard',    move: 'Guard (hold)',   key: 'G HOLD' },
+            { action: 'Duck Lasers',    short: 'Duck',     move: 'Squat (hold)',   key: '↓ HOLD' }
+        ]
+    },
+    'games/wall-climber.html': {
+        title: 'NEON WALL CLIMBER',
+        ar: 1.3333,
+        target: 'Shoulders · Plyometrics',
+        banner: 'assets/sprites/climber/climber_bg_neon.png',
+        accent: '#ffb800',
+        desc: 'Scale a neon megastructure shaft — climb glowing plasma holds, leap across walls, and guard against falling debris.',
+        controls: [
+            { action: 'Climb Up',     short: 'Climb', move: 'Jump / Arms Up',     key: 'SPACE' },
+            { action: 'Leap Walls',   short: 'Leap',  move: 'Cross Punch / Lean', key: '← / →' },
+            { action: 'Block Debris', short: 'Guard', move: 'Guard (hold)',       key: 'G HOLD' }
+        ]
+    },
+    'games/industrial-rope.html': {
+        title: 'INDUSTRIAL ROPE',
+        ar: 1.3333,
+        target: 'Cardio · Biceps & Core',
+        banner: 'assets/sprites/rope/chasm_bg.png',
+        accent: '#22e58b',
+        desc: 'Haul up heavy suspension cables above toxic smog and swing across chasms to catch the next drone anchor.',
+        controls: [
+            { action: 'Haul Up Rope', short: 'Climb', move: 'High Knees / Curls', key: 'SPACE / ↑' },
+            { action: 'Swing Across', short: 'Swing', move: 'Lean Left / Right',  key: '← / →' }
+        ]
+    },
+    'games/cyber-train.html': {
+        title: 'CYBER-TRAIN CRAWL',
+        ar: 1.3333,
+        target: 'Chest · Core & Legs',
+        banner: 'assets/sprites/train/train_bg_tunnel.png',
+        accent: '#ff6a00',
+        desc: 'Hold a high plank over live floor wires and drop low under strobing tunnel girders atop a speeding metro.',
+        controls: [
+            { action: 'High Plank',  short: 'Plank', move: 'Push-Up / Arms Up',   key: 'SPACE HOLD' },
+            { action: 'Flatten Low', short: 'Squat', move: 'Squat / Wide Stance', key: '↓ HOLD' }
+        ]
+    },
+    'games/jetpack-flappy.html': {
+        title: 'JETPACK FLAPPY',
+        ar: 1.3333,
+        target: 'Shoulders · Aerobic',
+        banner: 'assets/sprites/jetpack/jetpack_bg_sky.png',
+        accent: '#00e5ff',
+        desc: 'Pilot through neon steam conduits under the cyber moon — raise arms to thrust, punch to blast drones, squat to dive.',
+        controls: [
+            { action: 'Jetpack Thrust', short: 'Thrust', move: 'Arms Up / Jump', key: 'SPACE / ↑' },
+            { action: 'Blast Drones',   short: 'Blast',  move: 'Punch Forward',  key: 'F' },
+            { action: 'Fast Dive',      short: 'Dive',   move: 'Squat (hold)',   key: '↓ HOLD' }
+        ]
+    },
+    'games/hoverboard-alley.html': {
+        title: 'HOVERBOARD ALLEY',
+        ar: 1.3333,
+        target: 'Obliques · Balance (3D)',
+        banner: 'assets/sprites/rooftop/city_distant.png',
+        accent: '#ff2a6d',
+        desc: 'Carve down a real-3D 16-bit cyber alley — lean left and right to dodge street hazards and hop over barricades.',
+        controls: [
+            { action: 'Carve Lanes', short: 'Carve', move: 'Lean Left / Right', key: '← / →' },
+            { action: 'Bunny Hop',   short: 'Hop',   move: 'Jump',              key: 'SPACE' }
+        ]
+    }
 };
+
+let _activeGameFile = null;
+
+/** Render crisp 16-bit Arcade Cartridge Cards into #game-grid, adapting control chips to Exergame vs Keyboard mode. */
+function renderGameGrid() {
+    const grid = document.getElementById('game-grid');
+    if (!grid) return;
+    const isKb = !!window.KEYBOARD_MODE;
+    grid.innerHTML = Object.entries(GAME_META).map(([file, m]) => {
+        const chips = m.controls.slice(0, 3).map(c =>
+            isKb
+                ? `<span class="ctrl-chip"><kbd>${c.key}</kbd> ${c.short || c.action}</span>`
+                : `<span class="ctrl-chip">${c.move}</span>`
+        ).join('');
+        return `
+            <article class="game-card" style="--card-accent:${m.accent}" onclick="launchMVP('${file}')" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();launchMVP('${file}');}">
+                <div class="game-card-banner" style="background-image:url('${m.banner}')">
+                    <span class="game-target">${m.target}</span>
+                    <span class="game-play-pill">PLAY</span>
+                </div>
+                <div class="game-card-body">
+                    <h3 class="game-title">${m.title}</h3>
+                    <p class="game-desc">${m.desc}</p>
+                    <div class="game-ctrl-chips">${chips}</div>
+                </div>
+            </article>
+        `;
+    }).join('');
+}
+
+function refreshGameCardsMode() {
+    renderGameGrid();
+}
+
+function renderControlTable(meta) {
+    if (!meta || !meta.controls) return '<p>Play using your camera or keyboard.</p>';
+    const isKb = !!window.KEYBOARD_MODE;
+    const header = isKb ? 'KEYBOARD CONTROLS' : 'BODY MOVEMENTS';
+    const rows = meta.controls.map(c =>
+        `<div class="ctrl-row"><span class="ctrl-act">${c.action}</span><span class="ctrl-val">${isKb ? `<kbd>${c.key}</kbd>` : c.move}</span></div>`
+    ).join('');
+    return `<div class="ctrl-head">${header}</div><div class="ctrl-list">${rows}</div>`;
+}
+
+function refreshActiveGameInstructions() {
+    if (!_activeGameFile) return;
+    const instr = document.getElementById('game-instructions-text');
+    if (instr && GAME_META[_activeGameFile]) {
+        instr.innerHTML = renderControlTable(GAME_META[_activeGameFile]);
+    }
+    const badge = document.getElementById('live-move-badge');
+    if (badge && !badge.classList.contains('flash')) {
+        badge.innerText = window.KEYBOARD_MODE ? 'KEYBOARD MODE ACTIVE' : 'READY · MOVE TO PLAY';
+    }
+}
 
 // ------------------------------------------
 // Universal Motion HUD controller (fitness stats tracked by the hub, over any game)
@@ -196,14 +336,14 @@ if (typeof motionBus !== 'undefined') {
         const badge = document.getElementById('live-move-badge');
         if (!badge) return;
         const label = MOVE_LABELS[evt] || evt.toUpperCase();
-        badge.innerText = '⚡ ' + label + '!';
+        badge.innerText = label + '!';
         badge.classList.remove('flash');
         void badge.offsetWidth;
         badge.classList.add('flash');
         if (_moveBadgeTimer) clearTimeout(_moveBadgeTimer);
         _moveBadgeTimer = setTimeout(() => {
             badge.classList.remove('flash');
-            badge.innerText = window.KEYBOARD_MODE ? '⌨ KEYBOARD MODE' : 'READY · MOVE TO PLAY';
+            badge.innerText = window.KEYBOARD_MODE ? 'KEYBOARD MODE ACTIVE' : 'READY · MOVE TO PLAY';
         }, 900);
     });
 }
@@ -293,7 +433,7 @@ function togglePauseMVP() {
     const btn = document.getElementById('btn-pause-mvp');
     if (ov) ov.classList.toggle('active', _gameUserPaused);
     if (btn) {
-        btn.innerText = _gameUserPaused ? '▶ RESUME' : '⏸ PAUSE';
+        btn.innerText = _gameUserPaused ? 'RESUME' : 'PAUSE';
         btn.classList.toggle('green', _gameUserPaused);
     }
     setGameDesiredPaused(_gameUserPaused);
@@ -338,14 +478,15 @@ function launchMVP(filename, opts) {
     const pauseOv = document.getElementById('game-pause-overlay');
     if (pauseOv) pauseOv.classList.remove('active');
     const pauseBtn = document.getElementById('btn-pause-mvp');
-    if (pauseBtn) { pauseBtn.innerText = '⏸ PAUSE'; pauseBtn.classList.remove('green'); }
+    if (pauseBtn) { pauseBtn.innerText = 'PAUSE'; pauseBtn.classList.remove('green'); }
 
     const badge = document.getElementById('live-move-badge');
     if (badge) {
         badge.classList.remove('flash');
-        badge.innerText = window.KEYBOARD_MODE ? '⌨ KEYBOARD MODE' : 'READY · MOVE TO PLAY';
+        badge.innerText = window.KEYBOARD_MODE ? 'KEYBOARD MODE ACTIVE' : 'READY · MOVE TO PLAY';
     }
 
+    _activeGameFile = filename;
     const meta = GAME_META[filename] || { title: 'FIT-ARCADE', ar: 1.3333 };
     const stage = document.getElementById('game-stage');
     if (stage) stage.style.setProperty('--ar-num', meta.ar);
@@ -353,9 +494,7 @@ function launchMVP(filename, opts) {
     if (titleEl) titleEl.innerText = meta.title;
 
     const instr = document.getElementById('game-instructions-text');
-    if (instr) instr.innerHTML =
-        '<p style="color: var(--primary-neon-pink); margin-bottom: 0.6rem;">HOW TO PLAY</p>' +
-        '<p style="color: #fff; line-height: 1.6;">' + (meta.moves || 'Move in front of the camera to play.') + '</p>';
+    if (instr) instr.innerHTML = renderControlTable(meta);
 
     const demoCv = document.getElementById('move-demo-canvas');
     if (typeof MoveDemo !== 'undefined' && demoCv) {
@@ -396,7 +535,7 @@ function quitMVP() {
     const pauseOv = document.getElementById('game-pause-overlay');
     if (pauseOv) pauseOv.classList.remove('active');
     const pauseBtn = document.getElementById('btn-pause-mvp');
-    if (pauseBtn) { pauseBtn.innerText = '⏸ PAUSE'; pauseBtn.classList.remove('green'); }
+    if (pauseBtn) { pauseBtn.innerText = 'PAUSE'; pauseBtn.classList.remove('green'); }
 
     const wasCircuit = typeof circuitActive !== 'undefined' && circuitActive;
     let singleStats = null;
@@ -482,6 +621,7 @@ function quitMVP() {
     if (hEl) hEl.addEventListener('change', apply);
     if (wEl) wEl.addEventListener('change', apply);
     apply();
+    renderGameGrid();
     if (typeof renderProgress === 'function') renderProgress();
     if (typeof renderPlan === 'function') renderPlan();
     if (typeof renderRhythmToggle === 'function') renderRhythmToggle();

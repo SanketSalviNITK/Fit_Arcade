@@ -56,7 +56,10 @@ function renderProgress() {
     const fill = document.getElementById('prog-xp-fill');
     if (fill) fill.style.width = Math.round(info.pct * 100) + '%';
     const streakEl = document.getElementById('prog-streak');
-    if (streakEl) streakEl.innerText = (prog.streak > 0) ? ('🔥 ' + prog.streak + ' DAY STREAK') : 'NO STREAK YET';
+    if (streakEl) {
+        streakEl.innerText = (prog.streak > 0) ? (prog.streak + ' DAY STREAK') : 'NO STREAK YET';
+        streakEl.classList.toggle('active', prog.streak > 0);
+    }
 
     const histEl = document.getElementById('prog-history');
     if (histEl) {

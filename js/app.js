@@ -55,13 +55,21 @@ class AppController {
         this.btnSound = document.getElementById('btn-sound-toggle');
         this.setupEventListeners();
 
-        // Request the camera only on an explicit user gesture (welcome overlay), unless
-        // permission was already granted on a previous visit.
+        // Wire pose detection callback once; initialized lazily when Exergame mode starts.
         this._poseCb = (results, posture) => this.onGlobalPoseDetected(results, posture);
-        if (navigator.permissions && navigator.permissions.query) {
-            navigator.permissions.query({ name: 'camera' })
-                .then(p => { if (p.state === 'granted') this.startExperience(); })
-                .catch(() => {});
+
+        // Restore saved play mode preference ('exergame' | 'keyboard')
+        const savedMode = localStorage.getItem('fitarcade.playMode');
+        if (savedMode === 'keyboard') {
+            this.setPlayMode('keyboard', { silent: true, keepWelcome: true });
+        } else {
+            this.setPlayMode('exergame', { silent: true, keepWelcome: true });
+            // If camera permission was already granted on a previous visit, start straight away.
+            if (navigator.permissions && navigator.permissions.query) {
+                navigator.permissions.query({ name: 'camera' })
+                    .then(p => { if (p.state === 'granted') this.startExperience(); })
+                    .catch(() => {});
+            }
         }
 
         // Restore saved calibration so returning users don't have to recalibrate every session.
@@ -74,14 +82,56 @@ class AppController {
         }
     }
 
-    // Called by the welcome overlay button (user gesture) or auto-triggered if already granted.
+    /** Switch between Exergame (Webcam) and Keyboard (Arcade) mode anytime from header or welcome screen. */
+    setPlayMode(mode, opts) {
+        const isKb = mode === 'keyboard';
+        window.KEYBOARD_MODE = isKb;
+        try { localStorage.setItem('fitarcade.playMode', isKb ? 'keyboard' : 'exergame'); } catch (e) {}
+
+        document.body.classList.toggle('mode-keyboard', isKb);
+        document.body.classList.toggle('mode-exergame', !isKb);
+
+        document.querySelectorAll('.mode-pill-btn').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.playMode === (isKb ? 'keyboard' : 'exergame'));
+        });
+
+        const stext = document.getElementById('system-status-text');
+        const sdot = document.getElementById('system-status-dot');
+        if (isKb) {
+            if (stext) { stext.innerText = 'KEYBOARD'; stext.style.color = 'var(--accent-cyan)'; }
+            if (sdot) { sdot.style.backgroundColor = 'var(--accent-cyan)'; sdot.style.boxShadow = '0 0 8px var(--accent-cyan)'; }
+        } else if (poseDetector.initialized) {
+            if (stext) { stext.innerText = 'CAMERA LIVE'; stext.style.color = 'var(--accent-green)'; }
+            if (sdot) { sdot.style.backgroundColor = 'var(--accent-green)'; sdot.style.boxShadow = '0 0 8px var(--accent-green)'; }
+        } else {
+            if (stext) { stext.innerText = 'CAMERA OFF'; stext.style.color = 'var(--text-muted)'; }
+            if (sdot) { sdot.style.backgroundColor = '#555d78'; sdot.style.boxShadow = 'none'; }
+        }
+
+        if (typeof refreshGameCardsMode === 'function') refreshGameCardsMode();
+        if (typeof refreshActiveGameInstructions === 'function') refreshActiveGameInstructions();
+
+        if (!opts?.keepWelcome) {
+            const ov = document.getElementById('welcome-overlay');
+            if (ov) ov.classList.remove('active');
+        }
+        if (!opts?.silent && typeof audio !== 'undefined') audio.playClick();
+
+        // If switching TO exergame from header while camera isn't started yet, initialize webcam now
+        if (!isKb && !opts?.keepWelcome && !poseDetector.initialized && !poseDetector.loading) {
+            this.startExperience();
+        }
+    }
+
+    // Called by the welcome overlay's Exergame CTA or when switching to Camera mode.
     startExperience() {
+        this.setPlayMode('exergame', { silent: true, keepWelcome: true });
         const btn = document.getElementById('btn-welcome-start');
         const status = document.getElementById('welcome-status');
         const stext = document.getElementById('system-status-text');
         if (typeof audio !== 'undefined') audio.init();
         if (btn) { btn.disabled = true; btn.style.opacity = '0.6'; }
-        if (status) status.innerText = 'REQUESTING CAMERA…';
+        if (status) status.innerText = 'REQUESTING CAMERA ACCESS…';
 
         if (!this._camWired) { this._camWired = true; poseDetector.addListener(this._poseCb); }
         poseDetector.init();
@@ -95,12 +145,12 @@ class AppController {
                 this._finishWelcome();
             } else if (stext && /ERROR|UNAVAILABLE/i.test(stext.innerText)) {
                 clearInterval(this._camPoll);
-                if (status) status.innerHTML = '<span style="color:#ff5b5b;">Camera blocked. Allow it in your browser, then retry.</span>';
-                if (btn) { btn.disabled = false; btn.style.opacity = '1'; btn.innerText = '↻ RETRY CAMERA'; }
+                if (status) status.innerHTML = '<span style="color:#ff5b5b;">Camera blocked — allow access or switch to Keyboard Mode.</span>';
+                if (btn) { btn.disabled = false; btn.style.opacity = '1'; btn.innerText = 'RETRY CAMERA'; }
             } else if (waited > 20000) {
                 clearInterval(this._camPoll);
-                if (status) status.innerText = 'Still waiting — check the camera permission and retry.';
-                if (btn) { btn.disabled = false; btn.style.opacity = '1'; btn.innerText = '↻ RETRY'; }
+                if (status) status.innerText = 'Still waiting on camera permission — retry or choose Keyboard Mode.';
+                if (btn) { btn.disabled = false; btn.style.opacity = '1'; btn.innerText = 'RETRY CAMERA'; }
             }
         }, 300);
     }
@@ -108,28 +158,15 @@ class AppController {
     _finishWelcome() {
         const ov = document.getElementById('welcome-overlay');
         if (ov) ov.classList.remove('active');
+        this.setPlayMode('exergame', { silent: true });
         if (poseDetector.baselines && poseDetector.baselines.calibrated) this.goToHome();
         else this.goToCalibration();
     }
 
-    // No-camera / keyboard demo mode: lets anyone play all 7 games immediately without a webcam.
+    // No-camera / keyboard arcade mode: play all 7 games immediately without a webcam.
     startKeyboardMode() {
-        window.KEYBOARD_MODE = true;
-        if (typeof audio !== 'undefined') { audio.init(); audio.playClick(); }
-        const ov = document.getElementById('welcome-overlay');
-        if (ov) ov.classList.remove('active');
-
-        const stext = document.getElementById('system-status-text');
-        const sdot = document.getElementById('system-status-dot');
-        if (stext) { stext.innerText = 'KEYBOARD MODE'; stext.style.color = 'var(--primary-cyan)'; }
-        if (sdot) { sdot.style.backgroundColor = 'var(--primary-cyan)'; sdot.style.boxShadow = '0 0 8px var(--primary-cyan)'; }
-
-        const loading = document.getElementById('home-camera-loading');
-        if (loading) {
-            loading.innerHTML = '<p style="font-family: var(--font-pixel); font-size: 0.58rem; color: var(--primary-cyan); text-align: center; padding: 1rem; line-height: 1.8;">⌨ KEYBOARD MODE<br><span style="color: var(--text-muted);">No camera needed.<br>Launch any game to play!</span></p>';
-            loading.style.opacity = '1';
-            loading.style.display = 'flex';
-        }
+        if (typeof audio !== 'undefined') audio.init();
+        this.setPlayMode('keyboard', { silent: false });
         this.goToHome();
     }
 

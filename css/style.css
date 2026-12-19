@@ -867,7 +867,7 @@ kbd {
     border-radius: 5px;
 }
 
-/* Balance the 7th cartridge (Hoverboard Alley 3D) as a full-width feature row on desktop */
+/* Balance trailing cartridge rows on desktop so the 3-column grid always ends cleanly */
 @media (min-width: 1121px) {
     .launcher-grid .game-card:last-child:nth-child(3n + 1) {
         grid-column: 1 / -1;
@@ -877,6 +877,18 @@ kbd {
         width: 340px;
         height: auto;
         min-height: 156px;
+        flex: none;
+        border-bottom: none;
+        border-right: 1px solid var(--border-subtle);
+    }
+    .launcher-grid .game-card:last-child:nth-child(3n + 2) {
+        grid-column: span 2;
+        flex-direction: row;
+    }
+    .launcher-grid .game-card:last-child:nth-child(3n + 2) .game-card-banner {
+        width: 280px;
+        height: auto;
+        min-height: 168px;
         flex: none;
         border-bottom: none;
         border-right: 1px solid var(--border-subtle);

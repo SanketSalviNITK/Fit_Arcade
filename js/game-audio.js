@@ -24,7 +24,8 @@ const GAME_MUSIC = {
     'games/street-brawler.html':   { tempo: 146, root: 233.08, wave: 'square',   hat: true,  lead: [0, 0, 3, 0, 5, 3, 0, -2], bass: [0, 0, 0, 3] },
     'games/cyber-train.html':      { tempo: 130, root: 174.61, wave: 'sawtooth', hat: true,  lead: [0, 5, 0, 5, 7, 5, 3, 0], bass: [0, 0, 0, 0] },
     'games/jetpack-flappy.html':   { tempo: 122, root: 293.66, wave: 'triangle', hat: false, lead: [0, 4, 7, 11, 7, 4, 0, null], bass: [0, 0, 5, 5] },
-    'games/hoverboard-alley.html': { tempo: 156, root: 220.00, wave: 'sawtooth', hat: true,  lead: [0, 7, 10, 7, 5, 3, 0, 3], bass: [0, 0, -2, -2] }
+    'games/hoverboard-alley.html': { tempo: 156, root: 220.00, wave: 'sawtooth', hat: true,  lead: [0, 7, 10, 7, 5, 3, 0, 3], bass: [0, 0, -2, -2] },
+    'games/mainframe-boss.html':   { tempo: 162, root: 164.81, wave: 'sawtooth', hat: true,  lead: [0, 0, 3, 7, 6, 3, 0, -2, 0, 7, 10, 12, 10, 7, 6, 3], bass: [0, 0, 0, 3, 0, 0, 5, 3] }
 };
 const DEFAULT_MUSIC = GAME_MUSIC['games/rooftop-runner.html'];
 
@@ -89,9 +90,12 @@ const GameAudio = {
             this._lastScore = score;
         });
 
-        // Game-over sting (music keeps playing so a retry isn't left silent).
+        // Game-over & victory stings
         motionBus.on('game:over', () => {
             if (this._active) audio.playGameOver();
+        });
+        motionBus.on('game:victory', () => {
+            if (this._active && typeof audio.playSuccess === 'function') audio.playSuccess();
         });
 
         // The game only starts listening once loaded; (re)send the movement style

@@ -167,6 +167,10 @@ class MotionBus {
                 this.gameScore = d.score ?? this.gameScore;
                 this._emit('game:over', { score: this.gameScore });
                 break;
+            case 'victory':
+                this.gameScore = d.score ?? this.gameScore;
+                this._emit('game:victory', Object.assign({}, d, { score: this.gameScore }));
+                break;
         }
     }
 

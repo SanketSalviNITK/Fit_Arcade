@@ -161,6 +161,7 @@
         reportReady: () => postUp({ kind: 'ready' }),
         reportScore: (score) => postUp({ kind: 'score', score }),
         reportGameOver: (score) => postUp({ kind: 'over', score }),
+        reportVictory: (score, meta) => postUp(Object.assign({ kind: 'victory', score }, meta || {})),
         onPause: (fn) => { _pauseListeners.add(fn); return () => _pauseListeners.delete(fn); },
         // Manual triggers, handy for local testing inside a game.
         _tap: tap,

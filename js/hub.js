@@ -27,7 +27,8 @@ const GAME_PRIMARY_MOVE = {
     'games/street-brawler.html':   'punchLeft',
     'games/cyber-train.html':      'pushup',
     'games/jetpack-flappy.html':   'armsOverhead',
-    'games/hoverboard-alley.html': 'leanLeft'
+    'games/hoverboard-alley.html': 'leanLeft',
+    'games/mainframe-boss.html':   'punchRight'
 };
 
 // Show the demanded move on the pose-coach, then relax back to idle so it
@@ -156,6 +157,22 @@ const GAME_META = {
         controls: [
             { action: 'Carve Lanes', short: 'Carve', move: 'Lean Left / Right', key: '← / →' },
             { action: 'Bunny Hop',   short: 'Hop',   move: 'Jump',              key: 'SPACE' }
+        ]
+    },
+    'games/mainframe-boss.html': {
+        title: 'MAINFRAME SHOWDOWN',
+        ar: 1.3333,
+        target: 'Boss Finale · Full Body',
+        banner: 'assets/sprites/boss/mainframe_bg.png',
+        accent: '#ff2a6d',
+        desc: 'Confront the rogue AI VEX-9 across 3 phases — deflect plasma bolts, shatter shield drones, reflect lasers, and surge the Cure Drive.',
+        controls: [
+            { action: 'Deflect Bolts', short: 'Punch',    move: 'Punch',            key: '→ / F' },
+            { action: 'Break Armor',   short: 'Uppercut', move: 'Uppercut',         key: 'E / Q' },
+            { action: 'Upload Cure',   short: 'Cure',     move: 'Arms Up',          key: '↑' },
+            { action: 'Reflect Laser', short: 'Guard',    move: 'Guard (hold)',     key: 'G HOLD' },
+            { action: 'Jump Wave',     short: 'Jump',     move: 'Jump',             key: 'SPACE' },
+            { action: 'Duck Beam',     short: 'Squat',    move: 'Squat (hold)',     key: '↓ HOLD' }
         ]
     }
 };

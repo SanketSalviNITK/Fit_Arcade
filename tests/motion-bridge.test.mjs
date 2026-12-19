@@ -71,12 +71,17 @@ test('control messages set difficulty and sanitize rhythm mode', () => {
     assert.equal(win.MOTION_RHYTHM.beatMs, 500);
 });
 
-test('games report score and game-over upward to the hub', () => {
+test('games report score, game-over, and victory upward to the hub', () => {
     const { win } = bootBridge(MAP);
     win.MotionBridge.reportScore(10);
     win.MotionBridge.reportGameOver(25);
-    assert.deepEqual(win.sent.map(m => [m.source, m.kind, m.score]),
-        [['fitarcade-game', 'score', 10], ['fitarcade-game', 'over', 25]]);
+    win.MotionBridge.reportVictory(1500, { boss: 'VEX-9' });
+    assert.deepEqual(win.sent.map(m => [m.source, m.kind, m.score, m.boss]),
+        [
+            ['fitarcade-game', 'score', 10, undefined],
+            ['fitarcade-game', 'over', 25, undefined],
+            ['fitarcade-game', 'victory', 1500, 'VEX-9']
+        ]);
 });
 
 test('pause control releases held keys, blocks poses, and notifies listeners; resume restores', () => {

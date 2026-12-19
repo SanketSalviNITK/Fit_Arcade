@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Mainframe Showdown — VEX-9</title>
+    <script src="https://cdn.jsdelivr.net/npm/phaser@3.55.2/dist/phaser.min.js"></script>
+    <style>
+        body {
+            overflow: hidden;
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #090b12;
+            color: white;
+            font-family: 'Courier New', Courier, monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        canvas {
+            image-rendering: pixelated;
+            box-shadow: 0 0 40px rgba(255, 42, 109, 0.3);
+            border: 4px solid #fff;
+        }
+    </style>
+    <link rel="stylesheet" href="../css/game-frame.css">
+    <script>
+        window.MOTION_MAP = {
+            jump:            { type: 'tap',  code: 'Space',      keyCode: 32, key: ' ' },
+            squat:           { type: 'hold', code: 'ArrowDown',  keyCode: 40, key: 'ArrowDown', state: 'isSquatting' },
+            guard:           { type: 'hold', code: 'KeyG',       keyCode: 71, key: 'g',         state: 'isGuarding' },
+            punchLeft:       { type: 'tap',  code: 'KeyF',       keyCode: 70, key: 'f' },
+            punchRight:      { type: 'tap',  code: 'ArrowRight', keyCode: 39, key: 'ArrowRight' },
+            crossPunchLeft:  { type: 'tap',  code: 'KeyF',       keyCode: 70, key: 'f' },
+            crossPunchRight: { type: 'tap',  code: 'ArrowRight', keyCode: 39, key: 'ArrowRight' },
+            uppercutLeft:    { type: 'tap',  code: 'KeyQ',       keyCode: 81, key: 'q' },
+            uppercutRight:   { type: 'tap',  code: 'KeyE',       keyCode: 69, key: 'e' },
+            armsOverhead:    { type: 'tap',  code: 'ArrowUp',    keyCode: 38, key: 'ArrowUp' }
+        };
+    </script>
+    <script src="../js/motion-bridge.js"></script>
+    <script src="../js/coach.js"></script>
+    <script src="../js/hero-sprites.js"></script>
+</head>
+<body>
+    <script>
+        const BOSS_NAME = 'VEX-9';
+        const BOSS_MAX_HP = 300;
+
+        class BossScene extends Phaser.Scene {
+            constructor() {
+                super({ key: 'BossScene' });
+            }
+
+            preload() {
+                HeroSprites.preloadPhaser(this, '../assets/sprites/hero/');
+
+                this.load.image('mainframe_bg', '../assets/sprites/boss/mainframe_bg.png');
+                this.load.spritesheet('vex9_core', '../assets/sprites/boss/vex9_core_anim.png', { frameWidth: 192, frameHeight: 192 });
+                this.load.spritesheet('vex9_node', '../assets/sprites/boss/vex9_node_anim.png', { frameWidth: 64, frameHeight: 64 });
+                this.load.spritesheet('energy_bolt', '../assets/sprites/boss/energy_bolt_anim.png', { frameWidth: 64, frameHeight: 64 });
+
+                const g = this.make.graphics({ x: 0, y: 0, add: false });
+                g.fillStyle(0xffffff, 1);
+                g.fillRect(0, 0, 5, 5);
+                g.generateTexture('spark', 5, 5);
+            }
+
+            create() {
+                this.groundY = 486;
+                this.heroX = 178;
+                this.bossX = 634;
+                this.bossBaseY = 308;
+
+                this.score = 0;
+                this.combo = 0;
+                this.bossHP = BOSS_MAX_HP;
+                this.phase = 1;
+                this.victory = false;
+                this.invulnerable = false;
+
+                // Action timers (ms)
+                this.heroY = this.groundY;
+                this.heroVy = 0;
+                this.punchActiveMs = 0;
+                this.uppercutActiveMs = 0;
+                this.cureAnimMs = 0;
+                this.hurtAnimMs = 0;
+                this.isSquatting = false;
+                this.isGuarding = false;
+
+                // Boss state machine: 'idle' | 'telegraph' | 'stagger' | 'victory'
+                this.bossState = 'idle';
+                this.nextAttackCooldownMs = 1350;
+                this.attackIndex = 0;
+                this.countersSinceStagger = 0;
+                this.staggerTimerMs = 0;
+                this.cureFiredThisStagger = false;
+                this.phase1StaggerDone = false;
+                this.phase2StaggerDone = false;
+
+                this.activeBolts = [];
+                this.activeDrones = [];
+                this.activeWaves = [];
+                this.activeTelegraphs = [];
+
+                // --- ENVIRONMENT ---
+                this.bg = this.add.image(400, 300, 'mainframe_bg').setDepth(0);
+                this.ambientData = this.add.particles('spark').createEmitter({
+                    x: { min: 20, max: 780 },
+                    y: { min: 460, max: 520 },
+                    speedY: { min: -75, max: -25 },
+                    scale: { start: 0.7, end: 0 },
+                    alpha: { start: 0.45, end: 0 },
+                    tint: [0x00e5ff, 0xff2a6d, 0xffb800],
+                    lifespan: 1600,
+                    frequency: 110
+                });
+                this.ambientData.manager.setDepth(2);
+
+                // --- REGISTER ANIMATIONS ---
+                HeroSprites.registerPhaserAnims(this, [
+                    'idle', 'jump', 'squat', 'jab', 'uppercut', 'guard', 'arms_overhead', 'hurt', 'victory'
+                ], { prefix: 'hero_' });
+                const armsStart = HeroSprites.frameRange('arms_overhead').start;
+                this.anims.create({ key: 'hero_cure_pose', frames: [{ key: 'nova_hero', frame: armsStart + 2 }], frameRate: 1, repeat: -1 });
+                this.anims.create({ key: 'boss_pulse', frames: this.anims.generateFrameNumbers('vex9_core', { start: 0, end: 3 }), frameRate: 7, repeat: -1 });
+                this.anims.create({ key: 'node_spin', frames: this.anims.generateFrameNumbers('vex9_node', { start: 0, end: 3 }), frameRate: 10, repeat: -1 });
+                this.anims.create({ key: 'bolt_spin', frames: this.anims.generateFrameNumbers('energy_bolt', { start: 0, end: 3 }), frameRate: 12, repeat: -1 });
+
+                // --- BOSS (VEX-9 CORE + 2 ORBITING SHIELD NODES) ---
+                this.bossAura = this.add.circle(this.bossX, this.bossBaseY, 108, 0xff2a6d, 0.14).setDepth(4).setBlendMode(Phaser.BlendModes.ADD);
+                this.boss = this.add.sprite(this.bossX, this.bossBaseY, 'vex9_core').setDepth(6);
+                this.boss.anims.play('boss_pulse');
+
+                this.orbitNodes = [
+                    this.add.sprite(this.bossX - 110, this.bossBaseY - 70, 'vex9_node').setScale(0.75).setDepth(7),
+                    this.add.sprite(this.bossX + 95,  this.bossBaseY + 75, 'vex9_node').setScale(0.75).setDepth(7)
+                ];
+                this.orbitNodes.forEach(n => n.anims.play('node_spin'));
+
+                // --- HERO (NOVA) ---
+                this.heroShadow = this.add.ellipse(this.heroX, this.groundY - 2, 74, 14, 0x000000, 0.5).setDepth(5);
+                this.player = this.add.sprite(this.heroX, this.groundY, 'nova_hero').setOrigin(0.5, 1).setScale(1.25).setDepth(8);
+                this.player.anims.play('hero_idle', true);
+
+                this.guardShield = this.add.ellipse(this.heroX + 18, this.groundY - 68, 86, 126, 0x00e5ff, 0.22).setDepth(9).setVisible(false);
+                this.guardShield.setStrokeStyle(3, 0x00e5ff, 0.92);
+
+                // --- VFX EMITTERS ---
+                this.sparkEmitter = this.add.particles('spark').createEmitter({
+                    x: 0, y: 0,
+                    speed: { min: -260, max: 260 },
+                    angle: { min: 0, max: 360 },
+                    scale: { start: 1.25, end: 0 },
+                    blendMode: 'ADD',
+                    lifespan: 380,
+                    gravityY: 500,
+                    tint: [0x00e5ff, 0xffb800, 0xff2a6d, 0xffffff],
+                    on: false
+                });
+                this.sparkEmitter.manager.setDepth(16);
+
+                // --- HUD ---
+                this.scoreText = this.add.text(16, 14, 'SCORE: 0', {
+                    fontSize: '22px', fill: '#00e5ff', fontStyle: 'bold', stroke: '#090b12', strokeThickness: 4
+                }).setDepth(25);
+                this.comboText = this.add.text(16, 42, '', {
+                    fontSize: '14px', fill: '#ffb800', fontStyle: 'bold', stroke: '#090b12', strokeThickness: 3
+                }).setDepth(25);
+
+                // Boss HP Bar
+                this.bossLabel = this.add.text(536, 14, `${BOSS_NAME} CORE  ·  PHASE 1: FIREWALL`, {
+                    fontSize: '14px', fill: '#ff5b84', fontStyle: 'bold', stroke: '#090b12', strokeThickness: 3
+                }).setOrigin(0.5, 0).setDepth(25);
+                this.add.rectangle(536, 44, 464, 20, 0x0d1018).setStrokeStyle(2, 0x394663).setDepth(24);
+                this.hpBarFill = this.add.rectangle(306, 44, 460, 14, 0xff2a6d).setOrigin(0, 0.5).setDepth(25);
+                // Phase divider ticks at 1/3 and 2/3 HP
+                this.add.rectangle(306 + 153, 44, 2, 18, 0x090b12).setDepth(26);
+                this.add.rectangle(306 + 306, 44, 2, 18, 0x090b12).setDepth(26);
+                this.hpNumText = this.add.text(764, 44, `${BOSS_MAX_HP}/${BOSS_MAX_HP}`, {
+                    fontSize: '11px', fill: '#f1f5f9', fontStyle: 'bold', stroke: '#090b12', strokeThickness: 3
+                }).setOrigin(1, 0.5).setDepth(26);
+
+                this.bannerText = this.add.text(400, 118, '', {
+                    fontSize: '22px', fill: '#00e5ff', fontStyle: 'bold', stroke: '#090b12', strokeThickness: 5, align: 'center'
+                }).setOrigin(0.5).setDepth(26);
+
+                this.add.text(400, 584, 'JUMP: SPACE · SQUAT: ↓ · GUARD: G · PUNCH: →/F · UPPERCUT: E/Q · CURE SURGE: ↑', {
+                    fontSize: '11px', fill: '#b8c0d8', backgroundColor: 'rgba(9,11,18,0.82)', padding: { x: 8, y: 2 }
+                }).setOrigin(0.5).setDepth(25);
+
+                // --- INPUT (direct keydown listeners so fast motion & keyboard taps never drop) ---
+                this.cursors = this.input.keyboard.createCursorKeys();
+                this.guardKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.G);
+
+                const doJump = () => {
+                    if (this.victory) { this.scene.restart(); return; }
+                    if (this.heroY >= this.groundY - 2 && !this.isSquatting) {
+                        this.heroVy = -680;
+                        this.player.anims.play('hero_jump', true);
+                    }
+                };
+                const doPunch = () => {
+                    if (this.victory) return;
+                    this.punchActiveMs = 360;
+                    this.player.anims.play('hero_jab', true);
+                    this.tryCounterBolts();
+                };
+                const doUppercut = () => {
+                    if (this.victory) return;
+                    this.uppercutActiveMs = 380;
+                    this.player.anims.play('hero_uppercut', true);
+                    this.tryCounterDrones();
+                };
+                const doCureSurge = () => {
+                    if (this.victory) return;
+                    this.cureAnimMs = 560;
+                    this.player.anims.play('hero_cure_pose', true);
+                    if (this.bossState === 'stagger' && !this.cureFiredThisStagger) {
+                        this.fireCureBeam();
+                    }
+                };
+
+                this.input.keyboard.on('keydown-SPACE', doJump);
+                this.input.keyboard.on('keydown-RIGHT', doPunch);
+                this.input.keyboard.on('keydown-F',     doPunch);
+                this.input.keyboard.on('keydown-E',     doUppercut);
+                this.input.keyboard.on('keydown-Q',     doUppercut);
+                this.input.keyboard.on('keydown-UP',    doCureSurge);
+
+                // Score reporting to hub
+                this.time.addEvent({
+                    delay: 250,
+                    loop: true,
+                    callback: () => { if (window.MotionBridge) window.MotionBridge.reportScore(this.score || 0); }
+                });
+
+                // Expose read-only diagnostic handle for E2E tests
+                window.__bossDebug = () => ({
+                    hp: this.bossHP,
+                    phase: this.phase,
+                    bossState: this.bossState,
+                    score: this.score,
+                    victory: this.victory,
+                    bolts: this.activeBolts.length,
+                    drones: this.activeDrones.length,
+                    waves: this.activeWaves.length
+                });
+
+                this.showBanner(`${BOSS_NAME} DETECTED — DEFLECT & UPLOAD THE CURE!`, '#ff5b84', 2000);
+            }
+
+            showBanner(msg, color, durationMs) {
+                this.bannerText.setText(msg).setFill(color || '#00e5ff').setAlpha(1);
+                if (this._bannerTween) this._bannerTween.stop();
+                if (durationMs) {
+                    this._bannerTween = this.tweens.add({
+                        targets: this.bannerText,
+                        alpha: 0,
+                        delay: durationMs,
+                        duration: 350
+                    });
+                }
+            }
+
+            floatingText(x, y, msg, color) {
+                const t = this.add.text(x, y, msg, {
+                    fontSize: '16px', fill: color || '#ffffff', fontStyle: 'bold', stroke: '#090b12', strokeThickness: 4
+                }).setOrigin(0.5).setDepth(28);
+                this.tweens.add({
+                    targets: t, y: y - 50, alpha: 0, duration: 700, ease: 'Cubic.easeOut',
+                    onComplete: () => t.destroy()
+                });
+            }
+
+            addScore(pts) {
+                this.combo++;
+                const mult = Math.min(3, 1 + Math.floor(this.combo / 4) * 0.5);
+                this.score += Math.round(pts * mult);
+                this.scoreText.setText('SCORE: ' + this.score);
+                this.comboText.setText(this.combo >= 2 ? `${this.combo}x COMBO` : '');
+            }
+
+            damageBoss(amount, label, color) {
+                if (this.victory) return;
+                const prevHP = this.bossHP;
+                this.bossHP = Math.max(0, this.bossHP - amount);
+
+                // Flash VEX-9 white/cyan & shake
+                this.boss.setTintFill(0xffffff);
+                this.time.delayedCall(90, () => { if (this.boss && this.boss.active) this.refreshBossTint(); });
+                this.cameras.main.shake(140, 0.012);
+                this.sparkEmitter.explode(22, this.boss.x - 20, this.boss.y);
+                if (label) this.floatingText(this.boss.x, this.boss.y - 78, `${label} -${amount}`, color || '#00e5ff');
+
+                this.updateBossHUD();
+
+                // Check victory
+                if (this.bossHP <= 0) {
+                    this.triggerVictory();
+                    return;
+                }
+
+                // Trigger guaranteed Cure Upload staggers at Phase 1->2 (200 HP) and Phase 2->3 (100 HP)
+                if (prevHP > 200 && this.bossHP <= 200 && !this.phase1StaggerDone) {
+                    this.phase1StaggerDone = true;
+                    this.phase = 2;
+                    this.updateBossHUD();
+                    this.enterStagger('FIREWALL CRACKED! RAISE ARMS (↑) — UPLOAD CURE!');
+                } else if (prevHP > 100 && this.bossHP <= 100 && !this.phase2StaggerDone) {
+                    this.phase2StaggerDone = true;
+                    this.phase = 3;
+                    this.updateBossHUD();
+                    this.enterStagger('CORE MELTDOWN! RAISE ARMS (↑) — UPLOAD CURE!');
+                }
+            }
+
+            refreshBossTint() {
+                if (!this.boss) return;
+                if (this.bossState === 'stagger') {
+                    this.boss.setTint(0x66f5ff);
+                    this.bossAura.setFillStyle(0x00e5ff, 0.25);
+                } else if (this.phase === 2) {
+                    this.boss.setTint(0xffaa66);
+                    this.bossAura.setFillStyle(0xff8800, 0.20);
+                } else if (this.phase === 3) {
+                    this.boss.setTint(0xff5577);
+                    this.bossAura.setFillStyle(0xff2a6d, 0.28);
+                } else {
+                    this.boss.clearTint();
+                    this.bossAura.setFillStyle(0xff2a6d, 0.14);
+                }
+            }
+
+            updateBossHUD() {
+                const pct = Phaser.Math.Clamp(this.bossHP / BOSS_MAX_HP, 0, 1);
+                this.hpBarFill.width = Math.max(0, Math.round(460 * pct));
+                const barCol = this.phase === 1 ? 0xff2a6d : (this.phase === 2 ? 0xff8800 : 0xff3b3b);
+                this.hpBarFill.setFillStyle(this.bossState === 'stagger' ? 0x00e5ff : barCol);
+                const phaseLabel = this.phase === 1 ? 'PHASE 1: FIREWALL' : (this.phase === 2 ? 'PHASE 2: OVERDRIVE' : 'PHASE 3: MELTDOWN');
+                this.bossLabel.setText(`${BOSS_NAME} CORE  ·  ${phaseLabel}`);
+                this.hpNumText.setText(`${this.bossHP}/${BOSS_MAX_HP}`);
+                this.refreshBossTint();
+            }
+
+            takeHeroHit(reason) {
+                if (this.invulnerable || this.victory) return;
+                this.combo = 0;
+                this.comboText.setText('');
+                this.score = Math.max(0, this.score - 40);
+                this.scoreText.setText('SCORE: ' + this.score);
+                this.floatingText(this.heroX, this.heroY - 100, reason || 'HIT! -40', '#ff3b3b');
+
+                this.hurtAnimMs = 360;
+                this.player.anims.play('hero_hurt', true);
+                this.cameras.main.shake(180, 0.016);
+                this.cameras.main.flash(140, 255, 30, 50);
+                this.invulnerable = true;
+                this.tweens.add({
+                    targets: this.player, alpha: 0.3, yoyo: true, repeat: 5, duration: 90,
+                    onComplete: () => { if (this.player) this.player.alpha = 1; this.invulnerable = false; }
+                });
+            }
+
+            // ---- COUNTER WINDOWS ----
+            tryCounterBolts() {
+                for (const bolt of this.activeBolts) {
+                    if (!bolt.active || bolt.reflected) continue;
+                    if (bolt.x >= 165 && bolt.x <= 325) {
+                        bolt.reflected = true;
+                        bolt.vx = 780;
+                        bolt.setTint(0x00e5ff);
+                        this.sparkEmitter.explode(16, bolt.x, bolt.y);
+                        this.addScore(75);
+                        this.countersSinceStagger++;
+                        this.floatingText(bolt.x, bolt.y - 36, 'COUNTER! +75', '#00e5ff');
+                    }
+                }
+            }
+
+            tryCounterDrones() {
+                for (const drone of this.activeDrones) {
+                    if (!drone.active || drone.broken) continue;
+                    if (drone.x >= 165 && drone.x <= 335) {
+                        drone.broken = true;
+                        this.sparkEmitter.explode(26, drone.x, drone.y);
+                        this.addScore(125);
+                        this.countersSinceStagger++;
+                        this.floatingText(drone.x, drone.y - 42, 'ARMOR BREAK! +125', '#ffb800');
+                        drone.destroy();
+                        this.damageBoss(30, 'ARMOR SHATTER', '#ffb800');
+                    }
+                }
+            }
+
+            enterStagger(msg) {
+                if (this.victory) return;
+                this.bossState = 'stagger';
+                this.staggerTimerMs = 3400;
+                this.cureFiredThisStagger = false;
+                this.countersSinceStagger = 0;
+                this.updateBossHUD();
+                this.showBanner(msg || 'CORE EXPOSED! RAISE ARMS (↑) — UPLOAD CURE!', '#00e5ff', 3300);
+                if (window.Coach) window.Coach.cue('RAISE ARMS!', 'Arms overhead');
+            }
+
+            fireCureBeam() {
+                this.cureFiredThisStagger = true;
+                this.addScore(250);
+                this.floatingText(this.heroX + 30, this.heroY - 125, 'CURE DRIVE SURGE! +250', '#22e58b');
+
+                // Twin-layer glowing Cure Drive energy beam from Nova's raised hands straight into VEX-9's core!
+                const beamOuter = this.add.line(0, 0, this.heroX + 20, this.heroY - 102, this.boss.x, this.boss.y, 0x00e5ff, 0.72)
+                    .setOrigin(0, 0).setLineWidth(26).setDepth(14).setBlendMode(Phaser.BlendModes.ADD);
+                const beamInner = this.add.line(0, 0, this.heroX + 20, this.heroY - 102, this.boss.x, this.boss.y, 0xffffff, 0.96)
+                    .setOrigin(0, 0).setLineWidth(9).setDepth(15).setBlendMode(Phaser.BlendModes.ADD);
+                this.tweens.add({
+                    targets: [beamOuter, beamInner],
+                    alpha: 0,
+                    duration: 520,
+                    onComplete: () => { beamOuter.destroy(); beamInner.destroy(); }
+                });
+
+                this.cameras.main.flash(140, 0, 229, 255);
+                this.damageBoss(55, 'CURE UPLOAD', '#22e58b');
+                this.staggerTimerMs = Math.min(this.staggerTimerMs, 450);
+            }
+
+            // ---- BOSS ATTACK SCHEDULER ----
+            scheduleNextAttack() {
+                if (this.victory || this.bossState !== 'idle') return;
+
+                // After 3 successful counters in Phase 3 (or any phase), grant a Cure Upload opening!
+                if (this.countersSinceStagger >= 3) {
+                    this.enterStagger('SHIELD OVERLOADED! RAISE ARMS (↑) — UPLOAD CURE!');
+                    return;
+                }
+
+                const pools = {
+                    1: ['energyBolt', 'shockwave', 'highBeam', 'energyBolt'],
+                    2: ['energyBolt', 'armorDrone', 'lockLaser', 'shockwave', 'highBeam'],
+                    3: ['armorDrone', 'lockLaser', 'energyBolt', 'shockwave', 'highBeam', 'lockLaser']
+                };
+                const pool = pools[this.phase] || pools[1];
+                const attack = pool[this.attackIndex % pool.length];
+                this.attackIndex++;
+
+                this.bossState = 'telegraph';
+                if (attack === 'shockwave') this.launchShockwave();
+                else if (attack === 'highBeam') this.launchHighBeam();
+                else if (attack === 'lockLaser') this.launchLockLaser();
+                else if (attack === 'armorDrone') this.launchArmorDrone();
+                else this.launchEnergyBolt();
+            }
+
+            finishAttackCooldown() {
+                if (this.victory || this.bossState === 'stagger') return;
+                this.bossState = 'idle';
+                const R = window.MOTION_RHYTHM;
+                if (R && R.mode === 'rhythmic' && R.beatMs) {
+                    this.nextAttackCooldownMs = Math.max(950, R.beatMs * 2);
+                } else {
+                    const base = this.phase === 1 ? 1550 : (this.phase === 2 ? 1250 : 980);
+                    this.nextAttackCooldownMs = base / Math.max(0.8, window.MOTION_DIFFICULTY || 1);
+                }
+            }
+
+            launchShockwave() {
+                if (window.Coach) window.Coach.cue('JUMP!', 'Jump');
+                const warn = this.add.rectangle(400, this.groundY - 8, 760, 12, 0xff2a6d, 0.32).setDepth(5);
+                this.activeTelegraphs.push(warn);
+                this.tweens.add({ targets: warn, alpha: 0.78, yoyo: true, repeat: 3, duration: 180 });
+
+                this.time.delayedCall(920, () => {
+                    warn.destroy();
+                    if (this.victory) return;
+                    const wave = this.add.rectangle(this.bossX - 40, this.groundY - 22, 54, 44, 0xff2a6d, 0.92).setDepth(12);
+                    wave.setStrokeStyle(3, 0xffffff, 0.9);
+                    wave.vx = -(510 * (window.MOTION_DIFFICULTY || 1));
+                    wave.resolved = false;
+                    this.activeWaves.push(wave);
+                    this.finishAttackCooldown();
+                });
+            }
+
+            launchHighBeam() {
+                if (window.Coach) window.Coach.cue('SQUAT!', 'Squat');
+                const beamY = this.groundY - 86;
+                const sight = this.add.rectangle(300, beamY, 620, 4, 0xff3b3b, 0.8).setDepth(11);
+                this.activeTelegraphs.push(sight);
+                this.tweens.add({ targets: sight, alpha: 0.15, yoyo: true, repeat: 4, duration: 130 });
+
+                this.time.delayedCall(1050, () => {
+                    sight.destroy();
+                    if (this.victory) return;
+                    const beam = this.add.rectangle(300, beamY, 640, 38, 0xff2a6d, 0.88).setDepth(13).setBlendMode(Phaser.BlendModes.ADD);
+                    const core = this.add.rectangle(300, beamY, 640, 14, 0xffffff, 0.95).setDepth(14);
+                    this.cameras.main.shake(120, 0.008);
+
+                    this.time.delayedCall(120, () => {
+                        if (this.victory) return;
+                        if (this.isSquatting) {
+                            this.addScore(50);
+                            this.floatingText(this.heroX, this.heroY - 75, 'DUCKED! +50', '#22e58b');
+                        } else {
+                            this.takeHeroHit('BEAM HIT! -40');
+                        }
+                    });
+                    this.tweens.add({
+                        targets: [beam, core], alpha: 0, delay: 260, duration: 180,
+                        onComplete: () => { beam.destroy(); core.destroy(); this.finishAttackCooldown(); }
+                    });
+                });
+            }
+
+            launchLockLaser() {
+                if (window.Coach) window.Coach.cue('GUARD!', 'Guard');
+                const targetY = this.groundY - 72;
+                const lockRing = this.add.circle(this.heroX, targetY, 44, 0xffb800, 0.08).setStrokeStyle(3, 0xffb800, 0.9).setDepth(13);
+                const lockLine = this.add.line(0, 0, this.boss.x, this.boss.y, this.heroX, targetY, 0xffb800, 0.45).setOrigin(0, 0).setLineWidth(2).setDepth(11);
+                this.activeTelegraphs.push(lockRing, lockLine);
+                this.tweens.add({ targets: lockRing, scale: 0.55, duration: 1050, ease: 'Quad.easeIn' });
+
+                this.time.delayedCall(1080, () => {
+                    lockRing.destroy();
+                    lockLine.destroy();
+                    if (this.victory) return;
+
+                    if (this.isGuarding) {
+                        // Reflect cyan beam straight back into VEX-9!
+                        const refl = this.add.line(0, 0, this.heroX + 26, targetY, this.boss.x, this.boss.y, 0x00e5ff, 0.95)
+                            .setOrigin(0, 0).setLineWidth(14).setDepth(14).setBlendMode(Phaser.BlendModes.ADD);
+                        this.tweens.add({ targets: refl, alpha: 0, duration: 360, onComplete: () => refl.destroy() });
+                        this.addScore(100);
+                        this.countersSinceStagger++;
+                        this.floatingText(this.heroX + 10, targetY - 56, 'SHIELD REFLECT! +100', '#00e5ff');
+                        this.damageBoss(25, 'REFLECTED', '#00e5ff');
+                    } else {
+                        const hitBeam = this.add.line(0, 0, this.boss.x, this.boss.y, this.heroX, targetY, 0xff2a6d, 0.95)
+                            .setOrigin(0, 0).setLineWidth(16).setDepth(14).setBlendMode(Phaser.BlendModes.ADD);
+                        this.tweens.add({ targets: hitBeam, alpha: 0, duration: 320, onComplete: () => hitBeam.destroy() });
+                        this.takeHeroHit('LASER HIT! -40');
+                    }
+                    this.finishAttackCooldown();
+                });
+            }
+
+            launchEnergyBolt() {
+                if (window.Coach) window.Coach.cue('PUNCH!', 'Punch right');
+                const charge = this.add.circle(this.boss.x - 68, this.groundY - 76, 22, 0xff2a6d, 0.65).setDepth(12);
+                this.activeTelegraphs.push(charge);
+                this.tweens.add({ targets: charge, scale: 1.5, alpha: 0.95, duration: 520 });
+
+                this.time.delayedCall(540, () => {
+                    charge.destroy();
+                    if (this.victory) return;
+                    const bolt = this.add.sprite(this.boss.x - 68, this.groundY - 76, 'energy_bolt').setScale(0.95).setDepth(12);
+                    bolt.anims.play('bolt_spin');
+                    bolt.vx = -(335 * (window.MOTION_DIFFICULTY || 1));
+                    bolt.reflected = false;
+                    this.activeBolts.push(bolt);
+                    this.finishAttackCooldown();
+                });
+            }
+
+            launchArmorDrone() {
+                if (window.Coach) window.Coach.cue('UPPERCUT!', 'Uppercut right');
+                const warn = this.add.circle(this.boss.x - 68, this.groundY - 78, 28, 0xffb800, 0.35).setStrokeStyle(3, 0xffb800, 0.95).setDepth(12);
+                this.activeTelegraphs.push(warn);
+                this.tweens.add({ targets: warn, scale: 1.35, duration: 640 });
+
+                this.time.delayedCall(660, () => {
+                    warn.destroy();
+                    if (this.victory) return;
+                    const drone = this.add.sprite(this.boss.x - 68, this.groundY - 78, 'vex9_node').setScale(1.05).setDepth(12);
+                    drone.anims.play('node_spin');
+                    drone.vx = -(310 * (window.MOTION_DIFFICULTY || 1));
+                    drone.broken = false;
+                    this.activeDrones.push(drone);
+                    this.finishAttackCooldown();
+                });
+            }
+
+            triggerVictory() {
+                this.victory = true;
+                this.bossState = 'victory';
+
+                // Clear active hazards
+                [...this.activeBolts, ...this.activeDrones, ...this.activeWaves, ...this.activeTelegraphs].forEach(o => {
+                    if (o && o.active) o.destroy();
+                });
+                this.activeBolts = [];
+                this.activeDrones = [];
+                this.activeWaves = [];
+                this.activeTelegraphs = [];
+
+                this.score += 500;
+                this.scoreText.setText('SCORE: ' + this.score);
+                this.player.anims.play('hero_victory', true);
+
+                // Chained 16-bit core explosions
+                for (let i = 0; i < 6; i++) {
+                    this.time.delayedCall(i * 180, () => {
+                        if (!this.boss) return;
+                        const ox = Phaser.Math.Between(-58, 58);
+                        const oy = Phaser.Math.Between(-58, 58);
+                        this.sparkEmitter.explode(30, this.boss.x + ox, this.boss.y + oy);
+                        this.cameras.main.shake(150, 0.015);
+                    });
+                }
+
+                this.time.delayedCall(1050, () => {
+                    this.cameras.main.flash(400, 0, 229, 255);
+                    this.tweens.add({
+                        targets: [this.boss, this.bossAura, ...this.orbitNodes],
+                        alpha: 0,
+                        scale: 1.4,
+                        duration: 500
+                    });
+                    this.showBanner(`${BOSS_NAME} PURGED!\nORDER RESTORED  ·  +500 BOSS BONUS`, '#22e58b');
+                    this.add.text(400, 210, 'PRESS SPACE TO REMATCH  ·  OR CLICK FINISH & SUMMARY', {
+                        fontSize: '13px', fill: '#f1f5f9', fontStyle: 'bold', backgroundColor: 'rgba(11,14,20,0.85)', padding: { x: 12, y: 6 }
+                    }).setOrigin(0.5).setDepth(28);
+                });
+
+                if (window.MotionBridge) {
+                    window.MotionBridge.reportScore(this.score);
+                    window.MotionBridge.reportVictory(this.score, { boss: BOSS_NAME });
+                }
+            }
+
+            update(time, delta) {
+                const dt = delta / 1000;
+
+                // Subtle boss hover & orbiting shield nodes
+                if (!this.victory) {
+                    const hoverY = (this.bossState === 'stagger' ? this.bossBaseY + 32 : this.bossBaseY) + Math.sin(time * 0.0032) * 14;
+                    this.boss.y = Phaser.Math.Linear(this.boss.y, hoverY, 0.12);
+                    this.bossAura.setPosition(this.boss.x, this.boss.y);
+                    const orbitR = this.bossState === 'stagger' ? 142 : 112;
+                    const orbitSpd = this.phase === 3 ? 0.0034 : 0.0022;
+                    this.orbitNodes.forEach((n, idx) => {
+                        const a = time * orbitSpd + idx * Math.PI;
+                        n.setPosition(this.boss.x + Math.cos(a) * orbitR, this.boss.y + Math.sin(a) * (orbitR * 0.65));
+                    });
+                }
+
+                // Hero jump physics
+                if (this.heroY < this.groundY || this.heroVy < 0) {
+                    this.heroVy += 1900 * dt;
+                    this.heroY += this.heroVy * dt;
+                    if (this.heroY >= this.groundY) {
+                        this.heroY = this.groundY;
+                        this.heroVy = 0;
+                    }
+                }
+                this.player.y = this.heroY;
+                const liftT = Phaser.Math.Clamp((this.groundY - this.heroY) / 130, 0, 1);
+                this.heroShadow.setScale(1 - liftT * 0.45, 1 - liftT * 0.35).setAlpha(0.5 - liftT * 0.28);
+
+                if (this.victory) return;
+
+                // Timers & hold states
+                if (this.punchActiveMs > 0) this.punchActiveMs = Math.max(0, this.punchActiveMs - delta);
+                if (this.uppercutActiveMs > 0) this.uppercutActiveMs = Math.max(0, this.uppercutActiveMs - delta);
+                if (this.cureAnimMs > 0) this.cureAnimMs = Math.max(0, this.cureAnimMs - delta);
+                if (this.hurtAnimMs > 0) this.hurtAnimMs = Math.max(0, this.hurtAnimMs - delta);
+
+                this.isSquatting = (this.cursors.down.isDown || !!(window.poseDetector && window.poseDetector.posture.isSquatting)) && this.heroY >= this.groundY - 2;
+                this.isGuarding = !this.isSquatting && (this.guardKey.isDown || !!(window.poseDetector && window.poseDetector.posture.isGuarding));
+                this.guardShield.setPosition(this.heroX + 18, this.heroY - 68).setVisible(this.isGuarding);
+
+                // Keep strike windows active during movement so slightly early punches/uppercuts connect!
+                if (this.punchActiveMs > 0) this.tryCounterBolts();
+                if (this.uppercutActiveMs > 0) this.tryCounterDrones();
+
+                // Hero animation priority
+                if (this.hurtAnimMs > 0) {
+                    if (this.player.anims.currentAnim?.key !== 'hero_hurt') this.player.anims.play('hero_hurt', true);
+                } else if (this.cureAnimMs > 0) {
+                    if (this.player.anims.currentAnim?.key !== 'hero_cure_pose') this.player.anims.play('hero_cure_pose', true);
+                } else if (this.uppercutActiveMs > 0) {
+                    if (this.player.anims.currentAnim?.key !== 'hero_uppercut') this.player.anims.play('hero_uppercut', true);
+                } else if (this.punchActiveMs > 0) {
+                    if (this.player.anims.currentAnim?.key !== 'hero_jab') this.player.anims.play('hero_jab', true);
+                } else if (this.heroY < this.groundY - 4) {
+                    if (this.player.anims.currentAnim?.key !== 'hero_jump') this.player.anims.play('hero_jump', true);
+                } else if (this.isSquatting) {
+                    if (this.player.anims.currentAnim?.key !== 'hero_squat') this.player.anims.play('hero_squat', true);
+                } else if (this.isGuarding) {
+                    if (this.player.anims.currentAnim?.key !== 'hero_guard') this.player.anims.play('hero_guard', true);
+                } else {
+                    if (this.player.anims.currentAnim?.key !== 'hero_idle') this.player.anims.play('hero_idle', true);
+                }
+
+                // Boss state machine tick
+                if (this.bossState === 'stagger') {
+                    this.staggerTimerMs -= delta;
+                    if (this.staggerTimerMs <= 0) {
+                        this.bossState = 'idle';
+                        this.nextAttackCooldownMs = 1100;
+                        this.updateBossHUD();
+                    }
+                } else if (this.bossState === 'idle') {
+                    this.nextAttackCooldownMs -= delta;
+                    if (this.nextAttackCooldownMs <= 0) this.scheduleNextAttack();
+                }
+
+                // Update floor shockwaves
+                this.activeWaves = this.activeWaves.filter(wave => {
+                    if (!wave.active) return false;
+                    wave.x += wave.vx * dt;
+                    if (!wave.resolved && wave.x <= this.heroX + 34 && wave.x >= this.heroX - 34) {
+                        wave.resolved = true;
+                        if (this.heroY < this.groundY - 34) {
+                            this.addScore(50);
+                            this.floatingText(this.heroX, this.heroY - 110, 'DODGE! +50', '#22e58b');
+                        } else {
+                            this.takeHeroHit('SHOCKWAVE! -40');
+                        }
+                    }
+                    if (wave.x < -80) { wave.destroy(); return false; }
+                    return true;
+                });
+
+                // Update energy bolts (incoming & deflected!)
+                this.activeBolts = this.activeBolts.filter(bolt => {
+                    if (!bolt.active) return false;
+                    bolt.x += bolt.vx * dt;
+                    if (bolt.reflected && bolt.x >= this.boss.x - 56) {
+                        bolt.destroy();
+                        this.damageBoss(20, 'BOLT COUNTER', '#00e5ff');
+                        return false;
+                    }
+                    if (!bolt.reflected && bolt.x <= this.heroX + 26) {
+                        bolt.destroy();
+                        if (this.isGuarding) {
+                            this.addScore(30);
+                            this.floatingText(this.heroX, this.heroY - 96, 'BLOCKED! +30', '#00e5ff');
+                        } else {
+                            this.takeHeroHit('PLASMA HIT! -40');
+                        }
+                        return false;
+                    }
+                    if (bolt.x < -60 || bolt.x > 860) { bolt.destroy(); return false; }
+                    return true;
+                });
+
+                // Update armored shield drones
+                this.activeDrones = this.activeDrones.filter(drone => {
+                    if (!drone.active) return false;
+                    drone.x += drone.vx * dt;
+                    if (!drone.broken && drone.x <= this.heroX + 32) {
+                        drone.destroy();
+                        if (this.isGuarding) {
+                            this.floatingText(this.heroX, this.heroY - 96, 'BLOCKED (UPPERCUT TO BREAK!)', '#ffb800');
+                        } else {
+                            this.takeHeroHit('ARMOR RAM! -40');
+                        }
+                        return false;
+                    }
+                    if (drone.x < -60) { drone.destroy(); return false; }
+                    return true;
+                });
+            }
+        }
+
+        const config = {
+            type: Phaser.AUTO,
+            width: 800,
+            height: 600,
+            pixelArt: true,
+            parent: document.body,
+            scale: {
+                mode: Phaser.Scale.FIT,
+                autoCenter: Phaser.Scale.CENTER_BOTH
+            },
+            scene: [BossScene]
+        };
+
+        const game = new Phaser.Game(config);
+    </script>
+</body>
+</html>

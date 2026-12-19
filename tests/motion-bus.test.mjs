@@ -56,6 +56,17 @@ test('attachFrame resets per-session counters', () => {
     assert.equal(bus.reps, 0);
 });
 
+test('victory messages emit game:victory and update gameScore', () => {
+    const { bus } = freshBus();
+    const wins = [];
+    bus.on('game:victory', (payload) => wins.push(payload));
+    bus._onGameMessage({ data: { source: 'fitarcade-game', kind: 'victory', score: 2400, boss: 'VEX-9' } });
+    assert.equal(bus.gameScore, 2400);
+    assert.equal(wins.length, 1);
+    assert.equal(wins[0].score, 2400);
+    assert.equal(wins[0].boss, 'VEX-9');
+});
+
 test('a throwing subscriber does not break other subscribers', () => {
     const { bus } = freshBus();
     const errLog = console.error; console.error = () => {};

@@ -10,15 +10,15 @@
         #info { text-align: center; margin-top: 10px; }
         h2 { color: #00ffff; margin-bottom: 5px; }
     </style>
-    <link rel="stylesheet" href="css/game-frame.css">
+    <link rel="stylesheet" href="../css/game-frame.css">
     <script>
         window.MOTION_MAP = {
             armsOverhead: { type: 'tap', code: 'Space', keyCode: 32, key: ' ' },
             jump:         { type: 'tap', code: 'Space', keyCode: 32, key: ' ' }
         };
     </script>
-    <script src="js/motion-bridge.js"></script>
-    <script src="js/coach.js"></script>
+    <script src="../js/motion-bridge.js"></script>
+    <script src="../js/coach.js"></script>
 </head>
 <body>
 
@@ -29,11 +29,11 @@
             }
 
             preload() {
-                this.load.spritesheet('jetpack_thrust', 'jetpack_hero.png', { frameWidth: 512, frameHeight: 512 });
-                this.load.spritesheet('jetpack_fall', 'jetpack_hero_fall.png', { frameWidth: 512, frameHeight: 512 });
-                this.load.image('jetpack_pipe', 'jetpack_pipe.png');
-                this.load.image('jetpack_bg_sky', 'jetpack_bg_sky.png');
-                this.load.image('jetpack_bg_city', 'jetpack_bg_city.png');
+                this.load.spritesheet('jetpack_thrust', '../assets/sprites/jetpack/jetpack_hero.png', { frameWidth: 512, frameHeight: 512 });
+                this.load.spritesheet('jetpack_fall', '../assets/sprites/jetpack/jetpack_hero_fall.png', { frameWidth: 512, frameHeight: 512 });
+                this.load.image('jetpack_pipe', '../assets/sprites/jetpack/jetpack_pipe.png');
+                this.load.image('jetpack_bg_sky', '../assets/sprites/jetpack/jetpack_bg_sky.png');
+                this.load.image('jetpack_bg_city', '../assets/sprites/jetpack/jetpack_bg_city.png');
             }
 
             create() {

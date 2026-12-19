@@ -1,0 +1,274 @@
+/**
+ * Circuit Runner — sequences FIT-ARCADE's 7 games into a structured
+ * Warm-Up → HIIT → Cool-Down full-body workout with configurable total
+ * duration, random vs. rhythmic pacing, and session-level stat tracking.
+ */
+
+const WORKOUT_PROGRAM = {
+    name: 'FULL-BODY INTERMEDIATE',
+    phases: [
+        { name: 'WARM-UP', color: 'var(--success-green)', work: 30, rest: 12, target: 0.40, games: [
+            { file: 'games/jetpack-flappy.html',   exercise: 'ARM CIRCLES',  target: 'Shoulders / Mobility' },
+            { file: 'games/hoverboard-alley.html', exercise: 'TORSO TWISTS', target: 'Core / Mobility' },
+            { file: 'games/industrial-rope.html',  exercise: 'HIGH KNEES',   target: 'Cardio / Hip Warmup' }
+        ]},
+        { name: 'HIIT', color: 'var(--primary-neon-pink)', work: 40, rest: 20, target: 0.60, games: [
+            { file: 'games/rooftop-runner.html', exercise: 'JUMPS & SQUATS',         target: 'Legs / Cardio' },
+            { file: 'games/street-brawler.html', exercise: 'COMBAT HIIT (UPPERCUTS)', target: 'Arms / Shoulders' },
+            { file: 'games/wall-climber.html',   exercise: 'JACKS & CROSS PUNCHES',  target: 'Full Body / Core' }
+        ]},
+        { name: 'COOL-DOWN', color: 'var(--primary-cyan)', work: 35, rest: 12, target: 0.35, games: [
+            { file: 'games/cyber-train.html',      exercise: 'PUSH-UPS & SUMO HOLD', target: 'Chest / Inner Thighs' },
+            { file: 'games/hoverboard-alley.html', exercise: 'SIDE CRUNCHES',        target: 'Obliques' }
+        ]}
+    ]
+};
+
+let circuitActive = false;
+let circuitInterval = null;
+let workoutSteps = [];
+let workoutStepIndex = 0;
+
+// ---- Customizable total workout length ----
+// Each game's WORK time and REST time scale proportionally to fit the chosen duration.
+const DUR_MIN = 2, DUR_MAX = 30;
+const MIN_WORK = 8, MIN_REST = 4;
+
+function formatTime(seconds) {
+    const m = Math.floor(seconds / 60).toString().padStart(2, '0');
+    const s = (seconds % 60).toString().padStart(2, '0');
+    return `${m}:${s}`;
+}
+
+function programBaseTotalSec() {
+    let t = 0;
+    WORKOUT_PROGRAM.phases.forEach(ph => ph.games.forEach(() => { t += ph.work + ph.rest; }));
+    return t;
+}
+
+let circuitTargetMin = (() => {
+    const saved = parseFloat(localStorage.getItem('fitarcade.durationMin'));
+    if (saved >= DUR_MIN && saved <= DUR_MAX) return Math.round(saved);
+    return Math.max(DUR_MIN, Math.round(programBaseTotalSec() / 60));
+})();
+
+function circuitScale() {
+    const base = programBaseTotalSec();
+    return base > 0 ? (circuitTargetMin * 60) / base : 1;
+}
+
+function scaledWork(phaseWork) { return Math.max(MIN_WORK, Math.round(phaseWork * circuitScale())); }
+function scaledRest(phaseRest) { return Math.max(MIN_REST, Math.round(phaseRest * circuitScale())); }
+
+function setCircuitDuration(min) {
+    circuitTargetMin = Math.max(DUR_MIN, Math.min(DUR_MAX, Math.round(min || circuitTargetMin)));
+    const inp = document.getElementById('input-duration');
+    if (inp) inp.value = circuitTargetMin;
+    try { localStorage.setItem('fitarcade.durationMin', String(circuitTargetMin)); } catch (e) {}
+    renderPlan();
+}
+
+function onDurationChange() {
+    const inp = document.getElementById('input-duration');
+    setCircuitDuration(inp ? parseFloat(inp.value) : circuitTargetMin);
+}
+
+function adjustDuration(delta) { setCircuitDuration(circuitTargetMin + delta); }
+
+// ---- Movement style: rhythmic (beat-synced obstacles) vs random (game-driven) ----
+window.RHYTHM_MODE = (localStorage.getItem('fitarcade.rhythmMode') === 'rhythmic') ? 'rhythmic' : 'random';
+
+function setRhythmMode(mode) {
+    window.RHYTHM_MODE = (mode === 'rhythmic') ? 'rhythmic' : 'random';
+    try { localStorage.setItem('fitarcade.rhythmMode', window.RHYTHM_MODE); } catch (e) {}
+    if (typeof audio !== 'undefined') audio.playClick();
+    renderRhythmToggle();
+    // If a game is already running, apply the change immediately.
+    if (typeof GameAudio !== 'undefined' && GameAudio._active) GameAudio.broadcastRhythm();
+}
+
+function renderRhythmToggle() {
+    const seg = document.getElementById('mmc-seg');
+    if (!seg) return;
+    seg.querySelectorAll('.mmc-opt').forEach(b => {
+        b.classList.toggle('active', b.dataset.mode === window.RHYTHM_MODE);
+    });
+}
+
+function buildWorkoutSteps(program) {
+    const steps = [];
+    program.phases.forEach(phase => {
+        phase.games.forEach((g, gi) => {
+            steps.push({
+                phase: phase.name, phaseColor: phase.color,
+                work: scaledWork(phase.work), rest: scaledRest(phase.rest),
+                file: g.file, exercise: g.exercise, target: g.target,
+                effortTarget: phase.target,
+                phaseStart: gi === 0
+            });
+        });
+    });
+    return steps;
+}
+
+// ---- Workout stat tracker (feeds the shareable summary) ----
+const WorkoutSession = {
+    active: false, stats: null, _unsub: [],
+    start() {
+        this._unsub.forEach(f => f && f()); this._unsub = [];
+        this.active = true;
+        this.stats = {
+            reps: 0, score: 0, startT: Date.now(), elapsed: 0,
+            hrSum: 0, hrCount: 0, hrPeak: 0, games: 0, program: WORKOUT_PROGRAM.name
+        };
+        if (typeof motionBus !== 'undefined')
+            this._unsub.push(motionBus.on('rep', () => { this.stats.reps++; }));
+        if (typeof rppgEstimator !== 'undefined')
+            this._unsub.push(rppgEstimator.onUpdate(({ bpm, confidence }) => {
+                if (bpm > 0 && confidence >= 0.3) {
+                    this.stats.hrSum += bpm; this.stats.hrCount++;
+                    this.stats.hrPeak = Math.max(this.stats.hrPeak, bpm);
+                }
+            }));
+    },
+    countGame() { if (this.stats) this.stats.games++; },
+    captureScore() { if (this.stats && typeof motionBus !== 'undefined') this.stats.score += (motionBus.gameScore || 0); },
+    end() {
+        this.active = false;
+        if (this.stats) this.stats.elapsed = Math.round((Date.now() - this.stats.startT) / 1000);
+        this._unsub.forEach(f => f && f()); this._unsub = [];
+        return this.stats;
+    }
+};
+
+// ---- Phased circuit runner ----
+// The circuit always begins with calibration; confirming it starts startCircuit().
+function startWorkoutFlow() {
+    if (typeof audio !== 'undefined') { audio.init(); audio.playClick(); }
+    if (typeof app !== 'undefined' && typeof app.goToCalibration === 'function') {
+        app.pendingCircuit = true;
+        app.goToCalibration();
+    } else {
+        startCircuit();
+    }
+}
+
+function startCircuit() {
+    circuitActive = true;
+    workoutSteps = buildWorkoutSteps(WORKOUT_PROGRAM);
+    workoutStepIndex = 0;
+    WorkoutSession.start();
+    runWorkStep();
+}
+
+function stopCircuitIfActive() {
+    if (!circuitActive) return;
+    clearInterval(circuitInterval);
+    circuitActive = false;
+    WorkoutSession.end();
+    const hud = document.getElementById('circuit-hud');
+    const breather = document.getElementById('circuit-breather');
+    if (hud) hud.classList.remove('active');
+    if (breather) breather.classList.remove('active');
+}
+
+function runWorkStep() {
+    clearInterval(circuitInterval);
+    const step = workoutSteps[workoutStepIndex];
+    launchMVP(step.file);
+    WorkoutSession.countGame();
+    if (typeof DifficultyController !== 'undefined') DifficultyController.setTarget(step.effortTarget);
+
+    const titleEl = document.getElementById('hud-title');
+    if (titleEl) titleEl.innerHTML = '<span style="color:' + step.phaseColor + '">' + step.phase + '</span> &middot; ' + step.exercise;
+
+    const hud = document.getElementById('circuit-hud');
+    const hudTimer = document.getElementById('circuit-timer');
+    const hudLabel = document.querySelector('#circuit-hud .circuit-hud-label');
+    document.getElementById('circuit-breather').classList.remove('active');
+    hud.classList.add('active');
+    if (hudLabel) hudLabel.innerText = step.phase + ' · WORK';
+
+    let timeLeft = step.work;
+    hudTimer.innerText = formatTime(timeLeft);
+    circuitInterval = setInterval(() => {
+        timeLeft--;
+        hudTimer.innerText = formatTime(timeLeft);
+        if (timeLeft <= 0) {
+            WorkoutSession.captureScore();
+            workoutStepIndex++;
+            if (workoutStepIndex >= workoutSteps.length) endCircuit();
+            else runRestStep();
+        }
+    }, 1000);
+}
+
+function runRestStep() {
+    clearInterval(circuitInterval);
+    const next = workoutSteps[workoutStepIndex];
+
+    if (typeof GameAudio !== 'undefined') GameAudio.stop();
+    document.getElementById('circuit-hud').classList.remove('active');
+    document.getElementById('circuit-breather').classList.add('active');
+
+    const title = document.querySelector('#circuit-breather .breather-title');
+    if (title) {
+        if (next.phaseStart) { title.innerText = 'NEXT PHASE: ' + next.phase; title.style.color = next.phaseColor; }
+        else { title.innerText = 'REST & RECOVER'; title.style.color = ''; }
+    }
+    document.getElementById('breather-next-game').innerText = next.exercise + '  ·  ' + next.target;
+    document.getElementById('game-frame').src = next.file;
+
+    let timeLeft = next.rest;
+    const bt = document.getElementById('breather-timer');
+    bt.innerText = formatTime(timeLeft);
+    circuitInterval = setInterval(() => {
+        timeLeft--;
+        bt.innerText = formatTime(timeLeft);
+        if (timeLeft <= 0) runWorkStep();
+    }, 1000);
+}
+
+function endCircuit() {
+    clearInterval(circuitInterval);
+    circuitActive = false;
+    document.getElementById('circuit-hud').classList.remove('active');
+    document.getElementById('circuit-breather').classList.remove('active');
+    if (typeof GameAudio !== 'undefined') GameAudio.stop();
+    if (typeof DataLogger !== 'undefined') DataLogger.stop();
+
+    const stats = WorkoutSession.end();
+
+    // Tear down game + HUD without bouncing to home.
+    document.getElementById('game-frame').src = '';
+    if (typeof motionBus !== 'undefined') motionBus.detachFrame();
+    MotionHUD.stop();
+    if (typeof DifficultyController !== 'undefined') DifficultyController.stop();
+    if (typeof MoveDemo !== 'undefined') MoveDemo.stop();
+
+    const prog = recordWorkout(stats);
+    populateSummary(stats, prog);
+    renderProgress();
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById('screen-summary').classList.add('active');
+}
+
+// ---- Home "Today's Plan" card (built from WORKOUT_PROGRAM) ----
+function renderPlan() {
+    const host = document.getElementById('plan-phases');
+    if (!host || typeof WORKOUT_PROGRAM === 'undefined') return;
+    let total = 0;
+    host.innerHTML = WORKOUT_PROGRAM.phases.map(phase => {
+        const w = scaledWork(phase.work), r = scaledRest(phase.rest);
+        phase.games.forEach(() => { total += w + r; });
+        const ex = phase.games.map(g =>
+            '<div class="plan-ex"><span>' + g.exercise + '</span><small>' + g.target + '</small></div>'
+        ).join('');
+        return '<div class="plan-phase" style="--phase-color:' + phase.color + '">' +
+            '<div class="plan-phase-name">' + phase.name + ' &middot; ' + w + 's work</div>' + ex + '</div>';
+    }).join('');
+    const durEl = document.getElementById('plan-duration');
+    if (durEl) durEl.innerText = '~' + Math.round(total / 60) + ' MIN';
+    const inp = document.getElementById('input-duration');
+    if (inp && document.activeElement !== inp) inp.value = circuitTargetMin;
+}

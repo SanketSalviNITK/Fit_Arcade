@@ -24,7 +24,7 @@
         h2 { color: #00ffff; margin-bottom: 5px; }
         p { margin: 5px; }
     </style>
-    <link rel="stylesheet" href="css/game-frame.css">
+    <link rel="stylesheet" href="../css/game-frame.css">
     <script>
         window.MOTION_MAP = {
             uppercutLeft:  { type: 'tap',  code: 'ArrowLeft',  keyCode: 37, key: 'ArrowLeft' },
@@ -32,8 +32,8 @@
             guard:         { type: 'hold', code: 'ArrowDown',  keyCode: 40, key: 'ArrowDown', state: 'isGuarding' }
         };
     </script>
-    <script src="js/motion-bridge.js"></script>
-    <script src="js/coach.js"></script>
+    <script src="../js/motion-bridge.js"></script>
+    <script src="../js/coach.js"></script>
 </head>
 <body>
     
@@ -44,11 +44,11 @@
             }
 
             preload() {
-                this.load.image('bg', 'street_bg.png');
-                this.load.image('drone', 'hover_drone.png');
-                this.load.spritesheet('hero_sheet', 'hero_punch_sheet.png', { frameWidth: 128, frameHeight: 128 });
-                this.load.spritesheet('thug_run_sheet', 'thug_run_sheet.png', { frameWidth: 128, frameHeight: 128 });
-                this.load.spritesheet('thug_punch_sheet', 'thug_punch_sheet.png', { frameWidth: 128, frameHeight: 128 });
+                this.load.image('bg', '../assets/sprites/brawler/street_bg.png');
+                this.load.image('drone', '../assets/sprites/shared/hover_drone.png');
+                this.load.spritesheet('hero_sheet', '../assets/sprites/brawler/hero_punch_sheet.png', { frameWidth: 128, frameHeight: 128 });
+                this.load.spritesheet('thug_run_sheet', '../assets/sprites/brawler/thug_run_sheet.png', { frameWidth: 128, frameHeight: 128 });
+                this.load.spritesheet('thug_punch_sheet', '../assets/sprites/brawler/thug_punch_sheet.png', { frameWidth: 128, frameHeight: 128 });
                 
                 // Spark texture for hits
                 let graphics = this.make.graphics({x: 0, y: 0, add: false});

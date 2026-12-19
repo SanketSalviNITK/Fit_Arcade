@@ -10,7 +10,7 @@
         #info { text-align: center; margin-top: 10px; }
         h2 { color: #00ffcc; margin-bottom: 5px; }
     </style>
-    <link rel="stylesheet" href="css/game-frame.css">
+    <link rel="stylesheet" href="../css/game-frame.css">
     <script>
         window.MOTION_MAP = {
             jump:          { type: 'tap', code: 'Space',      keyCode: 32, key: ' ' },
@@ -20,8 +20,8 @@
             leanRight:     { type: 'tap', code: 'ArrowRight', keyCode: 39, key: 'ArrowRight' }
         };
     </script>
-    <script src="js/motion-bridge.js"></script>
-    <script src="js/coach.js"></script>
+    <script src="../js/motion-bridge.js"></script>
+    <script src="../js/coach.js"></script>
 </head>
 <body>
     
@@ -33,12 +33,12 @@
 
             preload() {
                 // Loading the gorgeous new AI-generated back-facing rope climber sprite!
-                this.load.spritesheet('player_sprite', 'rope_climber_1x4.png', { frameWidth: 128, frameHeight: 128 });
+                this.load.spritesheet('player_sprite', '../assets/sprites/rope/rope_climber_1x4.png', { frameWidth: 128, frameHeight: 128 });
                 
-                this.load.image('chasm_bg', 'chasm_bg.png');
-                this.load.image('rope_tex', 'rope_texture.png');
-                this.load.image('smog_tex', 'smog.png');
-                this.load.image('drone_tex', 'hover_drone.png');
+                this.load.image('chasm_bg', '../assets/sprites/rope/chasm_bg.png');
+                this.load.image('rope_tex', '../assets/sprites/rope/rope_texture.png');
+                this.load.image('smog_tex', '../assets/sprites/rope/smog.png');
+                this.load.image('drone_tex', '../assets/sprites/shared/hover_drone.png');
             }
 
             create() {

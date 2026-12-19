@@ -11,7 +11,7 @@
     <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/RenderPass.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/ShaderPass.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/shaders/CopyShader.js"></script>
-    <link rel="stylesheet" href="css/game-frame.css">
+    <link rel="stylesheet" href="../css/game-frame.css">
     <style>
         body { margin: 0; overflow: hidden; background: #000; }
         canvas { 
@@ -28,8 +28,8 @@
             leanRight: { type: 'tap', code: 'ArrowRight', keyCode: 39, key: 'ArrowRight' }
         };
     </script>
-    <script src="js/motion-bridge.js"></script>
-    <script src="js/coach.js"></script>
+    <script src="../js/motion-bridge.js"></script>
+    <script src="../js/coach.js"></script>
 </head>
 <body>
     <div id="loading">Loading 3D Assets (0%)...</div>
@@ -46,15 +46,15 @@
 
         // ============================ ASSET LOADING ============================
         const modelUrls = {
-            path: '3d_assets/Path Straight.glb',
+            path: '../assets/models/Path Straight.glb',
             buildings: [
-                '3d_assets/Apartment building.glb', '3d_assets/Bakery.glb', '3d_assets/Big Building.glb',
-                '3d_assets/Building (1).glb', '3d_assets/Building Red.glb', '3d_assets/Building.glb',
-                '3d_assets/Large Building.glb', '3d_assets/Small Building (1).glb', '3d_assets/Small Building (2).glb',
-                '3d_assets/Small Building.glb'
+                '../assets/models/Apartment building.glb', '../assets/models/Bakery.glb', '../assets/models/Big Building.glb',
+                '../assets/models/Building (1).glb', '../assets/models/Building Red.glb', '../assets/models/Building.glb',
+                '../assets/models/Large Building.glb', '../assets/models/Small Building (1).glb', '../assets/models/Small Building (2).glb',
+                '../assets/models/Small Building.glb'
             ],
             obstacles: [
-                '3d_assets/Cart.glb', '3d_assets/Dumpster.glb', '3d_assets/Market Stand.glb', '3d_assets/Sci Fi Engine.glb'
+                '../assets/models/Cart.glb', '../assets/models/Dumpster.glb', '../assets/models/Market Stand.glb', '../assets/models/Sci Fi Engine.glb'
             ]
         };
 
@@ -80,13 +80,13 @@
         const loader = new THREE.GLTFLoader(manager);
         const texLoader = new THREE.TextureLoader(manager);
         
-        models.texIdle = texLoader.load('hover_idle.png');
+        models.texIdle = texLoader.load('../assets/sprites/hoverboard/hover_idle.png');
         models.texIdle.repeat.set(0.5, 0.5); // 2x2 grid
         
-        models.texLeft = texLoader.load('hover_left.png');
+        models.texLeft = texLoader.load('../assets/sprites/hoverboard/hover_left.png');
         models.texLeft.repeat.set(0.5, 0.5); // 2x2 grid
         
-        models.texRight = texLoader.load('hover_right.png');
+        models.texRight = texLoader.load('../assets/sprites/hoverboard/hover_right.png');
         models.texRight.repeat.set(0.5, 0.5); // 2x2 grid
         
         // Helper to center and scale a model to a target max dimension

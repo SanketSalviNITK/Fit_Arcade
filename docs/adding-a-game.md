@@ -13,7 +13,7 @@ webcam → PoseDetector → MotionBus (hub) ──postMessage──► MotionBri
 So adding a game means **declaring a mapping**, not rewriting game logic.
 
 ## 1. Declare a motion map and load the bridge
-In your game's HTML `<head>`, *before* the game code:
+Place your game HTML inside `games/` and add the following to its `<head>`, *before* the game code:
 
 ```html
 <script>
@@ -24,7 +24,7 @@ In your game's HTML `<head>`, *before* the game code:
     squat: { type: 'hold', code: 'ArrowDown', keyCode: 40, state: 'isSquatting' }
   };
 </script>
-<script src="js/motion-bridge.js"></script>
+<script src="../js/motion-bridge.js"></script>
 ```
 
 - `type: 'tap'` — keyed by a **discrete event** name (see table below). The bridge sends
@@ -72,16 +72,15 @@ window.onMotionControl = (action, msg) => { /* any other hub control message */ 
 ```
 
 ## 4. Register the game in the hub
-In `index.html`, add your file to:
-- the game grid (a `.game-card` calling `launchMVP('your-game.html')`);
-- `GAME_PRIMARY_MOVE` (the move the pose coach demonstrates first);
-- the game-info table (title, aspect ratio, move instructions);
-- optionally `circuitGames` / `WORKOUT_PROGRAM` to include it in the workout circuit.
+- `index.html`: add a `.game-card` calling `launchMVP('games/your-game.html')`;
+- `js/hub.js`: add entries to `GAME_PRIMARY_MOVE` and `GAME_META` (title, aspect ratio, move instructions);
+- `js/game-audio.js`: optionally add a chiptune theme in `GAME_MUSIC`;
+- `js/circuit.js`: optionally add the game to `WORKOUT_PROGRAM` to include it in the workout circuit.
 
 ## 5. Test without a camera
 With the hub open, use the browser console:
 ```js
-launchMVP('your-game.html');
+launchMVP('games/your-game.html');
 motionBus.debugFire('jump');          // a tap
 motionBus.debugFire('squat', 800);    // hold for 800 ms
 ```

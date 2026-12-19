@@ -22,7 +22,7 @@ One JSON object per line (`js/data-logger.js`). All records carry:
 **`pose`** (≈ camera framerate, ~30 Hz):
 | field | meaning |
 |---|---|
-| `game` | active game id (e.g. `phaser-rooftop-demo.html`) |
+| `game` | active game id (e.g. `games/rooftop-runner.html`) |
 | `lm` | up to 33 MediaPipe landmarks `[[x,y,z,visibility], …]`, normalized 0–1, 4 dp |
 | `posture` | only the posture flags currently `true` (e.g. `{isJumping:true}`) |
 | `hr` | rPPG heart rate (bpm; 0 until confident) |

@@ -63,7 +63,7 @@ rPPG extractors, the effort model, and the personalization and adaptive-difficul
 CI runs them on every push.
 
 ## Usage examples
-**Add your own game:** declare a motion→key map and include the bridge. Your game code
+**Add your own game:** place it in `games/`, declare a motion→key map, and include the bridge. Your game code
 stays unchanged:
 ```html
 <script>
@@ -72,13 +72,13 @@ stays unchanged:
     squat: { type: 'hold', code: 'ArrowDown', keyCode: 40, state: 'isSquatting' }
   };
 </script>
-<script src="js/motion-bridge.js"></script>
+<script src="../js/motion-bridge.js"></script>
 ```
 Full guide: [docs/adding-a-game.md](docs/adding-a-game.md).
 
 **Drive a game without a camera** (from the hub's browser console):
 ```js
-launchMVP('phaser-rooftop-demo.html');
+launchMVP('games/rooftop-runner.html');
 motionBus.debugFire('jump');
 motionBus.debugFire('squat', 800);   // hold for 800 ms
 ```
@@ -97,14 +97,16 @@ webcam → PoseDetector (MediaPipe) → MotionBus ──postMessage──► Mot
 
 | Path | What |
 |---|---|
-| `index.html` | hub: onboarding, calibration, HUD, circuit runner |
-| `phaser-*.html`, `three-*.html` | the games (loaded in iframes) |
+| `index.html` | hub markup: onboarding, calibration, HUD, summary |
+| `games/*.html` | 7 standalone games (6 Phaser 3 + 1 Three.js, loaded in iframes) |
+| `assets/sprites/`, `assets/models/` | 2D game sprites (grouped per game) and 3D `.glb` models |
+| `js/app.js`, `js/hub.js`, `js/circuit.js`, `js/summary.js` | hub UI, calibration, game launcher, workout circuit, progression/share card |
 | `js/pose-detector.js` | MediaPipe Pose wrapper + posture classifier |
 | `js/motion-bus.js`, `js/motion-bridge.js` | the motion seam (hub side / game side) |
 | `js/rppg.js`, `js/effort.js`, `js/personalize.js` | heart rate, effort, adaptive difficulty |
 | `js/data-logger.js`, `tools/collector.mjs` | opt-in research logging |
 | `tests/` | unit tests |
-| `docs/` | guides and research specs |
+| `docs/`, `joss/`, `papers/` | guides, JOSS draft, and conference/journal manuscripts |
 
 ## Deploy
 The site is static and deploys to **GitHub Pages** via `.github/workflows/deploy.yml` on

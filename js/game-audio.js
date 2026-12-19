@@ -18,15 +18,15 @@
 // Distinct chiptune theme per game. root = lead register (Hz); lead/bass are
 // semitone offsets from root; null = rest. wave: square|triangle|sawtooth.
 const GAME_MUSIC = {
-    'phaser-rooftop-demo.html':      { tempo: 150, root: 220.00, wave: 'square',   hat: true,  lead: [0, 3, 5, 7, 5, 3, 0, null, 0, 3, 5, 10, 7, 5, 3, null], bass: [0, null, 7, null] },
-    'phaser-climber-demo.html':      { tempo: 128, root: 261.63, wave: 'triangle', hat: false, lead: [0, 2, 4, 7, 4, 7, 9, 12], bass: [0, 0, 5, 5] },
-    'phaser-rope-demo.html':         { tempo: 138, root: 196.00, wave: 'square',   hat: true,  lead: [0, 3, 7, 3, 5, 3, 0, null], bass: [0, null, 3, null] },
-    'phaser-brawler-demo.html':      { tempo: 146, root: 233.08, wave: 'square',   hat: true,  lead: [0, 0, 3, 0, 5, 3, 0, -2], bass: [0, 0, 0, 3] },
-    'phaser-train-demo.html':        { tempo: 130, root: 174.61, wave: 'sawtooth', hat: true,  lead: [0, 5, 0, 5, 7, 5, 3, 0], bass: [0, 0, 0, 0] },
-    'phaser-jetpack-demo.html':      { tempo: 122, root: 293.66, wave: 'triangle', hat: false, lead: [0, 4, 7, 11, 7, 4, 0, null], bass: [0, 0, 5, 5] },
-    'three-hoverboard-demo-v2.html': { tempo: 156, root: 220.00, wave: 'sawtooth', hat: true,  lead: [0, 7, 10, 7, 5, 3, 0, 3], bass: [0, 0, -2, -2] }
+    'games/rooftop-runner.html':   { tempo: 150, root: 220.00, wave: 'square',   hat: true,  lead: [0, 3, 5, 7, 5, 3, 0, null, 0, 3, 5, 10, 7, 5, 3, null], bass: [0, null, 7, null] },
+    'games/wall-climber.html':     { tempo: 128, root: 261.63, wave: 'triangle', hat: false, lead: [0, 2, 4, 7, 4, 7, 9, 12], bass: [0, 0, 5, 5] },
+    'games/industrial-rope.html':  { tempo: 138, root: 196.00, wave: 'square',   hat: true,  lead: [0, 3, 7, 3, 5, 3, 0, null], bass: [0, null, 3, null] },
+    'games/street-brawler.html':   { tempo: 146, root: 233.08, wave: 'square',   hat: true,  lead: [0, 0, 3, 0, 5, 3, 0, -2], bass: [0, 0, 0, 3] },
+    'games/cyber-train.html':      { tempo: 130, root: 174.61, wave: 'sawtooth', hat: true,  lead: [0, 5, 0, 5, 7, 5, 3, 0], bass: [0, 0, 0, 0] },
+    'games/jetpack-flappy.html':   { tempo: 122, root: 293.66, wave: 'triangle', hat: false, lead: [0, 4, 7, 11, 7, 4, 0, null], bass: [0, 0, 5, 5] },
+    'games/hoverboard-alley.html': { tempo: 156, root: 220.00, wave: 'sawtooth', hat: true,  lead: [0, 7, 10, 7, 5, 3, 0, 3], bass: [0, 0, -2, -2] }
 };
-const DEFAULT_MUSIC = GAME_MUSIC['phaser-rooftop-demo.html'];
+const DEFAULT_MUSIC = GAME_MUSIC['games/rooftop-runner.html'];
 
 // Motion event -> SFX name (see RetroAudio.playSfx).
 const EVENT_SFX = {
@@ -91,7 +91,7 @@ const GameAudio = {
         this._active = true;
         this._lastScore = 0;
         this._lastCollect = 0;
-        const cfg = GAME_MUSIC[file] || DEFAULT_MUSIC;
+        const cfg = GAME_MUSIC[file] || GAME_MUSIC['games/' + file] || DEFAULT_MUSIC;
         this._currentTempo = cfg.tempo;
         audio.playLevelStart();
         audio.startMusic(cfg);

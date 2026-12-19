@@ -10,15 +10,15 @@
         #info { text-align: center; margin-top: 10px; }
         h2 { color: #ff3333; margin-bottom: 5px; }
     </style>
-    <link rel="stylesheet" href="css/game-frame.css">
+    <link rel="stylesheet" href="../css/game-frame.css">
     <script>
         window.MOTION_MAP = {
             pushup:     { type: 'hold', code: 'Space',     keyCode: 32, key: ' ',         state: 'isPushingFront' },
             wideStance: { type: 'hold', code: 'ArrowDown', keyCode: 40, key: 'ArrowDown', state: 'isWideStance' }
         };
     </script>
-    <script src="js/motion-bridge.js"></script>
-    <script src="js/coach.js"></script>
+    <script src="../js/motion-bridge.js"></script>
+    <script src="../js/coach.js"></script>
 </head>
 <body>
 
@@ -29,14 +29,14 @@
             }
 
             preload() {
-                this.load.spritesheet('hero_crawl', 'train_crawl_sheet.png', { frameWidth: 128, frameHeight: 128 });
-                this.load.spritesheet('hero_jump', 'train_jump_sheet.png', { frameWidth: 128, frameHeight: 128 });
-                this.load.spritesheet('hero_flat', 'train_flat_sheet.png', { frameWidth: 128, frameHeight: 128 });
-                this.load.image('train_beam', 'train_beam.png');
-                this.load.image('train_wire', 'train_wire.png');
-                this.load.image('train_orb', 'train_orb.png');
-                this.load.image('tunnel_wall', 'train_bg_tunnel.png');
-                this.load.image('train_roof', 'train_roof.png');
+                this.load.spritesheet('hero_crawl', '../assets/sprites/train/train_crawl_sheet.png', { frameWidth: 128, frameHeight: 128 });
+                this.load.spritesheet('hero_jump', '../assets/sprites/train/train_jump_sheet.png', { frameWidth: 128, frameHeight: 128 });
+                this.load.spritesheet('hero_flat', '../assets/sprites/train/train_flat_sheet.png', { frameWidth: 128, frameHeight: 128 });
+                this.load.image('train_beam', '../assets/sprites/train/train_beam.png');
+                this.load.image('train_wire', '../assets/sprites/train/train_wire.png');
+                this.load.image('train_orb', '../assets/sprites/train/train_orb.png');
+                this.load.image('tunnel_wall', '../assets/sprites/train/train_bg_tunnel.png');
+                this.load.image('train_roof', '../assets/sprites/train/train_roof.png');
             }
 
             create() {

@@ -118,6 +118,24 @@
         </div>
     </div>
 
+    <!-- ================= STORY CHAPTERS MODAL ================= -->
+    <div id="story-modal" class="modal-overlay">
+        <div class="arcade-panel story-modal-panel">
+            <div class="panel-header">
+                <span>STORY CAMPAIGN — OPERATION: CURE DRIVE</span>
+                <button type="button" class="btn-ghost danger" onclick="closeStoryModal()">CLOSE</button>
+            </div>
+            <p class="story-modal-lead">
+                Follow Nova across all 9 stages with animated 16-bit cutscenes — recover the Cure Drive, defeat the rogue AI VEX-9, and restore city resonance.
+            </p>
+            <div id="story-chapter-list" class="story-chapter-list"></div>
+            <div class="story-modal-footer">
+                <button type="button" class="btn-arcade yellow" onclick="startStoryFlow(0)">START FROM PROLOGUE</button>
+                <button type="button" class="btn-arcade" id="btn-story-continue-modal" onclick="startStoryFlow()">CONTINUE CAMPAIGN</button>
+            </div>
+        </div>
+    </div>
+
     <!-- ================= SETTINGS MODAL ================= -->
     <div id="settings-modal" class="modal-overlay">
         <div class="arcade-panel settings-panel">
@@ -276,6 +294,27 @@
                         <div class="prog-stat"><span id="prog-cal">0</span><label>KCAL</label></div>
                     </div>
                     <div id="prog-history" class="prog-history"></div>
+                </div>
+            </section>
+
+            <!-- Dedicated Story Campaign Mode Banner (separate from regular Workout Circuit) -->
+            <section class="story-banner" id="story-banner">
+                <div class="story-banner-left">
+                    <div class="story-banner-badges">
+                        <span class="mode-badge crimson">STORY CAMPAIGN</span>
+                        <span class="story-progress-pill" id="story-progress-pill">PROLOGUE READY · 9 CHAPTERS</span>
+                    </div>
+                    <h2 class="story-banner-title">OPERATION: CURE DRIVE — NOVA VS. VEX-9</h2>
+                    <p class="story-banner-copy">
+                        Play all 9 stages as one continuous 16-bit story with animated cutscenes: recover the Cure Drive, storm the Mainframe, defeat VEX-9, and calm your heart rate in the Resonance Sanctuary.
+                    </p>
+                </div>
+                <div class="story-banner-actions">
+                    <button type="button" id="btn-story-play" class="btn-arcade pink" onclick="startStoryFlow()">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                        <span>PLAY STORY MODE</span>
+                    </button>
+                    <button type="button" class="btn-ghost" onclick="openStoryModal()">CHAPTERS</button>
                 </div>
             </section>
 
@@ -482,6 +521,15 @@
                             </div>
                         </div>
 
+                        <!-- Live 16-Bit Story Cutscene Overlay (Prologue, Transitions, Epilogue) -->
+                        <div id="story-cutscene" class="story-cutscene">
+                            <canvas id="story-canvas" width="800" height="600" onclick="CutscenePlayer.advance()"></canvas>
+                            <div class="story-cutscene-bar">
+                                <button type="button" class="btn-ghost" onclick="CutscenePlayer.advance()">NEXT <kbd>SPACE</kbd></button>
+                                <button type="button" class="btn-ghost danger" onclick="CutscenePlayer.skip()">SKIP CUTSCENE</button>
+                            </div>
+                        </div>
+
                         <iframe id="game-frame" src=""></iframe>
                     </div>
                 </div>
@@ -503,6 +551,7 @@
                             <p class="rail-help-copy">Launch any game to see its controls.</p>
                         </div>
                         <div class="rail-action-stack">
+                            <button id="btn-story-next" class="btn-arcade full" style="display: none;" onclick="StoryMode.completeCurrentChapter()">NEXT CHAPTER</button>
                             <button id="btn-pause-mvp" class="btn-arcade yellow full" onclick="togglePauseMVP()">PAUSE</button>
                             <button class="btn-arcade pink full" onclick="quitMVP()">FINISH &amp; SUMMARY</button>
                         </div>
@@ -575,6 +624,8 @@
     <script src="js/app.js"></script>
     <script src="js/summary.js"></script>
     <script src="js/circuit.js"></script>
+    <script src="js/story-data.js"></script>
+    <script src="js/story-engine.js"></script>
     <script src="js/hub.js"></script>
     <script type="module" src="js/cloud.js"></script>
 </body>

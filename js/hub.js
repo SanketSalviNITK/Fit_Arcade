@@ -475,6 +475,7 @@ function togglePauseMVP() {
     MotionHUD.setPaused(_gameUserPaused);
     if (typeof GameAudio !== 'undefined') GameAudio.setPaused(_gameUserPaused);
     if (typeof setCircuitPaused === 'function') setCircuitPaused(_gameUserPaused);
+    if (typeof StoryMode !== 'undefined' && StoryMode.active) StoryMode.setPaused(_gameUserPaused);
     if (typeof audio !== 'undefined') audio.playClick();
     if (!_gameUserPaused) focusGameFrame();
 }
@@ -541,7 +542,8 @@ function launchMVP(filename, opts) {
 
     // Start single-game workout tracking so standalone play earns XP, streak & summary card too!
     const inCircuit = typeof circuitActive !== 'undefined' && circuitActive;
-    if (!inCircuit && typeof WorkoutSession !== 'undefined') {
+    const inStory = typeof StoryMode !== 'undefined' && StoryMode.active;
+    if (!inCircuit && !inStory && typeof WorkoutSession !== 'undefined') {
         WorkoutSession.start(meta.title);
         WorkoutSession.countGame();
     }
@@ -573,9 +575,16 @@ function quitMVP() {
     if (pauseBtn) { pauseBtn.innerText = 'PAUSE'; pauseBtn.classList.remove('green'); }
 
     const wasCircuit = typeof circuitActive !== 'undefined' && circuitActive;
+    const wasStory = typeof StoryMode !== 'undefined' && StoryMode.active;
     let singleStats = null;
     if (wasCircuit) {
         if (typeof stopCircuitIfActive === 'function') stopCircuitIfActive();
+    } else if (wasStory) {
+        StoryMode.stop();
+        if (typeof WorkoutSession !== 'undefined' && WorkoutSession.active) {
+            WorkoutSession.captureScore();
+            singleStats = WorkoutSession.end();
+        }
     } else if (typeof WorkoutSession !== 'undefined' && WorkoutSession.active) {
         WorkoutSession.captureScore();
         singleStats = WorkoutSession.end();
@@ -657,10 +666,69 @@ function quitMVP() {
     if (wEl) wEl.addEventListener('change', apply);
     apply();
     renderGameGrid();
+    if (typeof renderStoryHubState === 'function') renderStoryHubState();
     if (typeof renderProgress === 'function') renderProgress();
     if (typeof renderPlan === 'function') renderPlan();
     if (typeof renderRhythmToggle === 'function') renderRhythmToggle();
 })();
+
+// ---- Story Campaign Hub UI Helpers ----
+function renderStoryHubState(prog) {
+    if (typeof StoryMode === 'undefined' || typeof STORY_CAMPAIGN === 'undefined') return;
+    const p = prog || StoryMode.getProgress();
+    const pill = document.getElementById('story-progress-pill');
+    const playBtn = document.getElementById('btn-story-play');
+    const contBtn = document.getElementById('btn-story-continue-modal');
+    if (pill) {
+        pill.innerText = p.completed
+            ? 'CAMPAIGN COMPLETE · ALL 9 CHAPTERS'
+            : (p.unlocked > 0 ? `CHAPTER ${p.unlocked + 1} / 9 UNLOCKED` : 'PROLOGUE READY · 9 CHAPTERS');
+    }
+    const label = p.completed
+        ? 'REPLAY STORY'
+        : (p.unlocked > 0 ? `CONTINUE CH ${p.unlocked + 1}` : 'PLAY STORY MODE');
+    if (playBtn) {
+        const span = playBtn.querySelector('span');
+        if (span) span.innerText = label;
+    }
+    if (contBtn) contBtn.innerText = p.unlocked > 0 ? `CONTINUE CH ${p.unlocked + 1}` : 'START CHAPTER 1';
+
+    const list = document.getElementById('story-chapter-list');
+    if (list) {
+        list.innerHTML = STORY_CAMPAIGN.chapters.map((ch, i) => {
+            const done = (p.completedChapters || []).includes(i) || p.completed;
+            const current = i === p.unlocked && !p.completed;
+            const cls = done ? 'done' : (current ? 'current' : '');
+            return `
+                <button type="button" class="story-ch-card ${cls}" onclick="startStoryFlow(${i})">
+                    <span class="story-ch-act">CH ${ch.num} · ${ch.act.split('·')[0].trim()}</span>
+                    <span class="story-ch-title">${ch.title}</span>
+                    <span class="story-ch-meta">${done ? 'CLEARED ✓' : ch.objective}</span>
+                </button>
+            `;
+        }).join('');
+    }
+}
+
+function openStoryModal() {
+    renderStoryHubState();
+    const modal = document.getElementById('story-modal');
+    if (modal) modal.classList.add('active');
+    if (typeof audio !== 'undefined') audio.playClick();
+}
+
+function closeStoryModal() {
+    const modal = document.getElementById('story-modal');
+    if (modal) modal.classList.remove('active');
+    if (typeof audio !== 'undefined') audio.playClick();
+}
+
+function startStoryFlow(chapterIdx) {
+    if (typeof audio !== 'undefined') { audio.init(); audio.playClick(); }
+    if (typeof StoryMode === 'undefined') return;
+    const idx = (typeof chapterIdx === 'number') ? chapterIdx : (StoryMode.getProgress().completed ? 0 : StoryMode.getProgress().unlocked);
+    StoryMode.start(idx);
+}
 
 // ---- Research logging wiring (opt-in; drives js/data-logger.js) ----
 (function initResearchLogging() {

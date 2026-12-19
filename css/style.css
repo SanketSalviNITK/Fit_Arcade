@@ -1114,6 +1114,170 @@ kbd {
 }
 .mode-badge.amber { color: var(--accent-amber); background: rgba(255, 184, 0, 0.12); border: 1px solid rgba(255, 184, 0, 0.3); }
 .mode-badge.cyan { color: var(--accent-cyan); background: rgba(0, 229, 255, 0.1); border: 1px solid rgba(0, 229, 255, 0.3); }
+.mode-badge.crimson { color: #ff6b96; background: rgba(255, 42, 109, 0.12); border: 1px solid rgba(255, 42, 109, 0.38); }
+
+/* ============================================================================
+   STORY CAMPAIGN BANNER, CHAPTER MODAL & 16-BIT CUTSCENE OVERLAY
+   ============================================================================ */
+.story-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.5rem;
+    padding: 1.15rem 1.45rem;
+    margin-bottom: 1.6rem;
+    background:
+        linear-gradient(120deg, rgba(255, 42, 109, 0.09) 0%, rgba(18, 22, 33, 0.98) 52%, rgba(0, 229, 255, 0.06) 100%),
+        var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-left: 3px solid var(--accent-crimson);
+    border-radius: var(--radius-lg);
+}
+
+.story-banner-badges {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin-bottom: 0.45rem;
+    flex-wrap: wrap;
+}
+
+.story-progress-pill {
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--accent-cyan);
+    background: var(--bg-well);
+    border: 1px solid var(--border-subtle);
+    padding: 0.2rem 0.55rem;
+    border-radius: 4px;
+}
+
+.story-banner-title {
+    font-family: var(--font-ui);
+    font-size: 1.18rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--text-primary);
+    margin-bottom: 0.25rem;
+}
+
+.story-banner-copy {
+    font-size: 0.86rem;
+    color: var(--text-secondary);
+    line-height: 1.45;
+    max-width: 72ch;
+}
+
+.story-banner-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    flex: none;
+}
+
+.story-modal-panel {
+    width: 100%;
+    max-width: 760px;
+    max-height: 88vh;
+    overflow-y: auto;
+}
+
+.story-modal-lead {
+    font-size: 0.88rem;
+    color: var(--text-secondary);
+    line-height: 1.5;
+    margin-bottom: 1rem;
+}
+
+.story-chapter-list {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.7rem;
+    margin-bottom: 1.2rem;
+}
+
+.story-ch-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 0.75rem 0.85rem;
+    background: var(--bg-well);
+    border: 1px solid var(--border-subtle);
+    border-radius: 9px;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.14s ease, transform 0.12s ease;
+}
+
+.story-ch-card:hover {
+    border-color: var(--accent-cyan);
+    transform: translateY(-2px);
+}
+
+.story-ch-card.done { border-color: rgba(34, 229, 139, 0.42); }
+.story-ch-card.current { border-color: var(--accent-amber); }
+
+.story-ch-act {
+    font-family: var(--font-mono);
+    font-size: 0.58rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+}
+
+.story-ch-title {
+    font-family: var(--font-ui);
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.story-ch-meta {
+    font-family: var(--font-mono);
+    font-size: 0.64rem;
+    color: var(--accent-cyan);
+}
+
+.story-modal-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+/* Cutscene canvas overlay inside #game-viewport */
+.story-cutscene {
+    position: absolute;
+    inset: 0;
+    z-index: 35;
+    display: none;
+    background: #070a12;
+}
+.story-cutscene.active { display: block; }
+
+#story-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    image-rendering: pixelated;
+    cursor: pointer;
+}
+
+.story-cutscene-bar {
+    position: absolute;
+    top: 0.65rem;
+    right: 0.75rem;
+    z-index: 38;
+    display: flex;
+    gap: 0.45rem;
+}
+
+@media (max-width: 900px) {
+    .story-banner { flex-direction: column; align-items: flex-start; }
+    .story-chapter-list { grid-template-columns: repeat(2, 1fr); }
+}
 
 .mode-icon-row {
     display: flex;

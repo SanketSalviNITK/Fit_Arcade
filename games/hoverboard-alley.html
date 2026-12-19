@@ -342,6 +342,7 @@
             function animate() {
                 requestAnimationFrame(animate);
                 const dt = Math.min(clock.getDelta(), 0.05);
+                if (window.MOTION_PAUSED) { composer.render(); return; }
                 const D = window.MOTION_DIFFICULTY || 1;
                 const dz = BASE_SPEED * D * dt;
 

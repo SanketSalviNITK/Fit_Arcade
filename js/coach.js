@@ -101,6 +101,7 @@
          * @param {number} [holdMs] how long to keep it up (default 1500)
          */
         cue(text, say, holdMs) {
+            if (window.MOTION_PAUSED) return;
             broadcast(say, text);
             if (shown >= MAX || current === text) return;
             ensureEl();

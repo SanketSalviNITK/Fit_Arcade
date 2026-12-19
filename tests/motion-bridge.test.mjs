@@ -78,3 +78,28 @@ test('games report score and game-over upward to the hub', () => {
     assert.deepEqual(win.sent.map(m => [m.source, m.kind, m.score]),
         [['fitarcade-game', 'score', 10], ['fitarcade-game', 'over', 25]]);
 });
+
+test('pause control releases held keys, blocks poses, and notifies listeners; resume restores', () => {
+    const { win, keys, send } = bootBridge(MAP);
+    const seen = [];
+    win.MotionBridge.onPause((p) => seen.push(p));
+
+    // Hold squat, then pause -> ArrowDown must release immediately
+    send({ source: 'fitarcade', kind: 'pose', posture: { isSquatting: true }, events: [] });
+    assert.equal(keys.length, 1);
+    send({ source: 'fitarcade', kind: 'control', action: 'pause' });
+    assert.equal(win.MOTION_PAUSED, true);
+    assert.deepEqual(keys.at(-1), ['up', 'ArrowDown', 40]);
+
+    // Poses arriving while paused are ignored
+    const countBefore = keys.length;
+    send({ source: 'fitarcade', kind: 'pose', posture: {}, events: ['jump'] });
+    assert.equal(keys.length, countBefore);
+
+    // Resume allows poses again
+    send({ source: 'fitarcade', kind: 'control', action: 'resume' });
+    assert.equal(win.MOTION_PAUSED, false);
+    send({ source: 'fitarcade', kind: 'pose', posture: {}, events: ['jump'] });
+    assert.equal(keys.length, countBefore + 1);
+    assert.deepEqual(seen, [true, false]);
+});

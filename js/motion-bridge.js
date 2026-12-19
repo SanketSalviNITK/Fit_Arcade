@@ -30,6 +30,52 @@
     // interval to beatMs (synced to the game's music); 'random' = the game's own pacing.
     if (!window.MOTION_RHYTHM) window.MOTION_RHYTHM = { mode: 'random', beatMs: 0 };
 
+    // Hub-driven pause state (used during 3-2-1-GO! step-back countdown, user Pause,
+    // and circuit rest-break preloading so games never run behind overlays).
+    if (typeof window.MOTION_PAUSED !== 'boolean') window.MOTION_PAUSED = false;
+    let _phaserGame = null;
+    const _pauseListeners = new Set();
+
+    // Transparently hook Phaser.Game (if loaded) so pause/resume works with zero per-game boilerplate.
+    if (window.Phaser && typeof window.Phaser.Game === 'function' && !window.Phaser.Game.__fitArcadeHooked) {
+        const OrigPhaserGame = window.Phaser.Game;
+        window.Phaser.Game = function (...args) {
+            const inst = new OrigPhaserGame(...args);
+            _phaserGame = inst;
+            if (window.MOTION_PAUSED) setTimeout(() => applyPause(true), 60);
+            return inst;
+        };
+        window.Phaser.Game.prototype = OrigPhaserGame.prototype;
+        window.Phaser.Game.__fitArcadeHooked = true;
+    }
+
+    function releaseAllHeld() {
+        for (const [evt, def] of Object.entries(MAP)) {
+            if (def.type === 'hold' && heldDown[def.code]) {
+                heldDown[def.code] = false;
+                dispatchKey('keyup', def);
+            }
+        }
+    }
+
+    function applyPause(paused) {
+        window.MOTION_PAUSED = !!paused;
+        if (window.MOTION_PAUSED) releaseAllHeld();
+        if (_phaserGame && _phaserGame.scene) {
+            try {
+                const scenes = _phaserGame.scene.scenes || [];
+                for (const sc of scenes) {
+                    if (!sc || !sc.sys) continue;
+                    if (window.MOTION_PAUSED && sc.sys.isActive()) sc.scene.pause();
+                    else if (!window.MOTION_PAUSED && sc.sys.isPaused()) sc.scene.resume();
+                }
+            } catch (e) { /* ignore if scene still booting */ }
+        }
+        for (const fn of _pauseListeners) {
+            try { fn(window.MOTION_PAUSED); } catch (e) {}
+        }
+    }
+
     // ---- posture shim so games reading window.poseDetector.posture keep working ----
     if (typeof window.poseDetector === 'undefined') {
         window.poseDetector = {};
@@ -73,6 +119,7 @@
 
     // ---- message handling ----
     function onPose(posture, events) {
+        if (window.MOTION_PAUSED) return;
         // Keep the posture shim current for games that read it directly.
         Object.assign(window.poseDetector.posture, posture);
 
@@ -99,6 +146,8 @@
             if (d.action === 'rhythm') {
                 window.MOTION_RHYTHM = { mode: d.mode === 'rhythmic' ? 'rhythmic' : 'random', beatMs: +d.beatMs || 0 };
             }
+            if (d.action === 'pause') applyPause(true);
+            if (d.action === 'resume') applyPause(false);
             if (typeof window.onMotionControl === 'function') window.onMotionControl(d.action, d);
         }
     });
@@ -112,6 +161,7 @@
         reportReady: () => postUp({ kind: 'ready' }),
         reportScore: (score) => postUp({ kind: 'score', score }),
         reportGameOver: (score) => postUp({ kind: 'over', score }),
+        onPause: (fn) => { _pauseListeners.add(fn); return () => _pauseListeners.delete(fn); },
         // Manual triggers, handy for local testing inside a game.
         _tap: tap,
         _setHeld: setHeld

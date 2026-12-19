@@ -50,6 +50,7 @@
                 <div style="min-width: 92px;"><div style="font-size: 1.7rem; margin-bottom: 0.45rem;">🔥</div>PLAY &amp;<br>SWEAT</div>
             </div>
             <button id="btn-welcome-start" class="btn-arcade yellow" style="width: 100%; font-size: 0.9rem; padding: 0.9rem;" onclick="app.startExperience()">▶ ENABLE CAMERA &amp; PLAY</button>
+            <button id="btn-welcome-keyboard" class="btn-arcade" style="width: 100%; margin-top: 0.75rem; font-size: 0.68rem; padding: 0.7rem;" onclick="app.startKeyboardMode()">⌨ PLAY WITH KEYBOARD (NO CAMERA)</button>
             <p id="welcome-status" style="min-height: 1.1rem; margin-top: 1rem; font-family: var(--font-pixel); font-size: 0.6rem; color: var(--text-muted);"></p>
             <p style="margin-top: 0.7rem; font-size: 0.72rem; color: var(--text-muted); line-height: 1.5;">
                 🔒 Private by design — all camera processing happens in your browser. No video is ever uploaded.
@@ -495,11 +496,26 @@
                             <div class="breather-next-label">PREPARING NEXT MODULE:</div>
                             <div id="breather-next-game" class="breather-next-game">INDUSTRIAL ROPE SWINGER</div>
                         </div>
+                        <!-- Step-Back 3-2-1-GO! Countdown Overlay -->
+                        <div id="game-countdown" class="game-overlay">
+                            <div id="countdown-prompt" class="game-overlay-sub">STEP BACK INTO FRAME</div>
+                            <div id="countdown-num" class="countdown-num">3</div>
+                            <button type="button" class="btn-arcade" style="margin-top: 1.2rem; padding: 0.5rem 1.2rem; font-size: 0.62rem;" onclick="skipCountdown()">SKIP (SPACE)</button>
+                        </div>
+                        <!-- Pause Overlay -->
+                        <div id="game-pause-overlay" class="game-overlay">
+                            <div class="game-overlay-title">PAUSED</div>
+                            <div class="game-overlay-sub" style="margin-bottom: 1.4rem;">CATCH YOUR BREATH · PRESS ESC TO RESUME</div>
+                            <div style="display: flex; gap: 1rem; flex-wrap: wrap; justify-content: center;">
+                                <button type="button" class="btn-arcade yellow" onclick="togglePauseMVP()">▶ RESUME</button>
+                                <button type="button" class="btn-arcade pink" onclick="quitMVP()">FINISH &amp; SUMMARY</button>
+                            </div>
+                        </div>
                         <iframe id="game-frame" src=""></iframe>
                     </div>
                 </div>
 
-                <!-- Slim control rail: live pose feedback + quit -->
+                <!-- Slim control rail: live pose feedback + pause/finish -->
                 <div class="game-rail">
                     <div class="arcade-panel" style="padding: 1rem;">
                         <div class="rail-cam-label"><span class="status-dot" style="background: var(--success-green); box-shadow: 0 0 8px var(--success-green);"></span> YOU · TRACKING</div>
@@ -507,13 +523,15 @@
                             <video id="game-video" autoplay muted playsinline></video>
                             <canvas id="game-canvas-pose" width="640" height="480"></canvas>
                         </div>
+                        <div id="live-move-badge" class="live-move-badge">READY · MOVE TO PLAY</div>
                     </div>
-                    <div class="arcade-panel pink" style="padding: 1.1rem; display: flex; flex-direction: column; gap: 1.2rem;">
+                    <div class="arcade-panel pink" style="padding: 1.1rem; display: flex; flex-direction: column; gap: 0.9rem;">
                         <div id="game-instructions-text" class="rail-instructions">
                             <p style="color: var(--primary-neon-pink); margin-bottom: 0.6rem;">MOVE TO PLAY</p>
                             <p style="color: #fff;">Jump, squat &amp; punch in front of the camera to control the game.</p>
                         </div>
-                        <button class="btn-arcade pink" onclick="quitMVP()">QUIT GAME</button>
+                        <button id="btn-pause-mvp" class="btn-arcade yellow" onclick="togglePauseMVP()">⏸ PAUSE</button>
+                        <button class="btn-arcade pink" onclick="quitMVP()">FINISH &amp; SUMMARY</button>
                     </div>
                 </div>
             </div>

@@ -112,6 +112,27 @@ class AppController {
         else this.goToCalibration();
     }
 
+    // No-camera / keyboard demo mode: lets anyone play all 7 games immediately without a webcam.
+    startKeyboardMode() {
+        window.KEYBOARD_MODE = true;
+        if (typeof audio !== 'undefined') { audio.init(); audio.playClick(); }
+        const ov = document.getElementById('welcome-overlay');
+        if (ov) ov.classList.remove('active');
+
+        const stext = document.getElementById('system-status-text');
+        const sdot = document.getElementById('system-status-dot');
+        if (stext) { stext.innerText = 'KEYBOARD MODE'; stext.style.color = 'var(--primary-cyan)'; }
+        if (sdot) { sdot.style.backgroundColor = 'var(--primary-cyan)'; sdot.style.boxShadow = '0 0 8px var(--primary-cyan)'; }
+
+        const loading = document.getElementById('home-camera-loading');
+        if (loading) {
+            loading.innerHTML = '<p style="font-family: var(--font-pixel); font-size: 0.58rem; color: var(--primary-cyan); text-align: center; padding: 1rem; line-height: 1.8;">⌨ KEYBOARD MODE<br><span style="color: var(--text-muted);">No camera needed.<br>Launch any game to play!</span></p>';
+            loading.style.opacity = '1';
+            loading.style.display = 'flex';
+        }
+        this.goToHome();
+    }
+
     setupEventListeners() {
         if (this.btnSound) {
             this.btnSound.addEventListener('click', () => {

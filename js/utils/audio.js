@@ -23,6 +23,33 @@ class RetroAudio {
         if (!this.ctx) {
             this.ctx = new (window.AudioContext || window.webkitAudioContext)();
         }
+        if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+        }
+    }
+
+    /** Retro arcade countdown pip (3, 2, 1) or rising fanfare (GO!). */
+    playCountdown(isGo = false) {
+        if (this.muted) return;
+        this.init();
+        const vol = this.getVolumeMultiplier();
+        if (vol === 0) return;
+        const now = this.ctx.currentTime;
+        const freqs = isGo ? [523.25, 659.25, 1046.5] : [440];
+        freqs.forEach((f, idx) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = isGo ? 'square' : 'triangle';
+            const t0 = now + idx * 0.05;
+            const dur = isGo ? 0.24 : 0.14;
+            osc.frequency.setValueAtTime(f, t0);
+            gain.gain.setValueAtTime(0.09 * vol, t0);
+            gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(t0);
+            osc.stop(t0 + dur);
+        });
     }
 
     setMuted(muted) {
@@ -364,13 +391,37 @@ class RetroAudio {
         }
     }
 
+    _getHatBuffer() {
+        if (this._hatBuf && this._hatBuf.sampleRate === this.ctx.sampleRate) return this._hatBuf;
+        const dur = 0.03;
+        const buf = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate * dur), this.ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+        this._hatBuf = buf;
+        return buf;
+    }
+
+    setMusicPaused(paused) {
+        if (!this._music) return;
+        this._music.paused = !!paused;
+        if (!paused) this._music.nextTime = this.ctx.currentTime + 0.05;
+    }
+
     _musicLoop() {
         const m = this._music;
         if (!m || !m.on) return;
+        const now = this.ctx.currentTime;
+        if (m.paused) {
+            m.nextTime = now + 0.05;
+            m.timer = setTimeout(() => this._musicLoop(), 80);
+            return;
+        }
+        // Tab-return catch-up clamp: never schedule a burst of missed notes after backgrounding.
+        if (m.nextTime < now - 0.25) m.nextTime = now + 0.02;
         const cfg = m.cfg;
         const stepDur = (60 / cfg.tempo) / 2; // eighth-note grid
         const len = cfg.lead.length;
-        while (m.nextTime < this.ctx.currentTime + 0.16) {
+        while (m.nextTime < now + 0.16) {
             if (!this.muted) this._scheduleMusicStep(cfg, m.step, m.nextTime, stepDur);
             m.nextTime += stepDur;
             m.step = (m.step + 1) % len;
@@ -408,17 +459,13 @@ class RetroAudio {
             o.start(t); o.stop(t + stepDur * 1.9);
         }
 
-        // Hi-hat on offbeats
+        // Hi-hat on offbeats (reuses cached white-noise buffer)
         if (cfg.hat && (step % 2 === 1)) {
-            const dur = 0.03;
-            const buf = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate * dur), this.ctx.sampleRate);
-            const d = buf.getChannelData(0);
-            for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
-            const n = this.ctx.createBufferSource(); n.buffer = buf;
+            const n = this.ctx.createBufferSource(); n.buffer = this._getHatBuffer();
             const hp = this.ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 6000;
             const g = this.ctx.createGain(); g.gain.value = 0.22;
             n.connect(hp); hp.connect(g); g.connect(G);
-            n.start(t); n.stop(t + dur);
+            n.start(t); n.stop(t + 0.03);
         }
     }
 

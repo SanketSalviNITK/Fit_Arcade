@@ -81,6 +81,7 @@ const GAME_META = {
 const MotionHUD = {
     _unsub: [],
     _timer: null,
+    _paused: false,
     _elapsed: 0,
     _reps: 0,
     _score: 0,
@@ -94,6 +95,7 @@ const MotionHUD = {
         return `${m}:${s}`;
     },
     _kcal() { return estimateKcal(this._reps, this._elapsed, window.USER_WEIGHT_KG); },
+    setPaused(p) { this._paused = !!p; },
     _render() {
         document.getElementById('hud-reps').innerText = this._reps;
         document.getElementById('hud-score').innerText = Number(this._score).toLocaleString();
@@ -125,11 +127,11 @@ const MotionHUD = {
         this._unsub.forEach(fn => fn && fn());
         this._unsub = [];
 
-        this._elapsed = 0; this._reps = 0; this._score = 0; this._effort = 0;
+        this._elapsed = 0; this._reps = 0; this._score = 0; this._effort = 0; this._paused = false;
         this._render();
         document.getElementById('motion-hud').classList.add('active');
 
-        this._timer = setInterval(() => { this._elapsed++; this._render(); }, 1000);
+        this._timer = setInterval(() => { if (!this._paused) { this._elapsed++; this._render(); } }, 1000);
 
         if (typeof motionBus !== 'undefined') {
             this._unsub.push(motionBus.on('reps', (n) => {
@@ -152,14 +154,171 @@ const MotionHUD = {
         document.getElementById('motion-hud').classList.remove('active');
         if (this._timer) clearInterval(this._timer);
         this._timer = null;
+        this._paused = false;
         this._unsub.forEach(fn => fn && fn());
         this._unsub = [];
     }
 };
 
-function launchMVP(filename) {
-    // Gentle one-time nudge: an uncalibrated single-game launch offers calibration first.
-    if (typeof poseDetector !== 'undefined' && !(poseDetector.baselines && poseDetector.baselines.calibrated)
+// ------------------------------------------
+// Step-Back Countdown, Pause/Resume & Live Move Feedback Badge
+// ------------------------------------------
+let _gameDesiredPaused = false;
+let _gameUserPaused = false;
+let _countdownTimer = null;
+let _countdownDoneCb = null;
+let _moveBadgeTimer = null;
+
+function setGameDesiredPaused(paused) {
+    _gameDesiredPaused = !!paused;
+    if (typeof motionBus !== 'undefined') {
+        motionBus.sendControl(_gameDesiredPaused ? 'pause' : 'resume');
+    }
+}
+
+function focusGameFrame() {
+    try {
+        const frame = document.getElementById('game-frame');
+        if (frame && frame.contentWindow) frame.contentWindow.focus();
+    } catch (e) {}
+}
+
+// Keep newly loaded iframes synced to desired pause state (prevents running during countdown/rest).
+if (typeof motionBus !== 'undefined') {
+    motionBus.on('game:ready', () => {
+        motionBus.sendControl(_gameDesiredPaused ? 'pause' : 'resume');
+        if (!_gameDesiredPaused) focusGameFrame();
+    });
+
+    // Live "Move Detected!" neon badge on the tracking rail
+    motionBus.on('*', (evt) => {
+        if (_gameDesiredPaused || !motionBus.edgeMap || !motionBus.edgeMap[evt]) return;
+        const badge = document.getElementById('live-move-badge');
+        if (!badge) return;
+        const label = MOVE_LABELS[evt] || evt.toUpperCase();
+        badge.innerText = '⚡ ' + label + '!';
+        badge.classList.remove('flash');
+        void badge.offsetWidth;
+        badge.classList.add('flash');
+        if (_moveBadgeTimer) clearTimeout(_moveBadgeTimer);
+        _moveBadgeTimer = setTimeout(() => {
+            badge.classList.remove('flash');
+            badge.innerText = window.KEYBOARD_MODE ? '⌨ KEYBOARD MODE' : 'READY · MOVE TO PLAY';
+        }, 900);
+    });
+}
+
+function _clearCountdown() {
+    if (_countdownTimer) { clearInterval(_countdownTimer); _countdownTimer = null; }
+    const ov = document.getElementById('game-countdown');
+    if (ov) ov.classList.remove('active');
+}
+
+function _finishCountdown() {
+    _clearCountdown();
+    const cb = _countdownDoneCb;
+    _countdownDoneCb = null;
+    setGameDesiredPaused(false);
+    MotionHUD.setPaused(false);
+    if (typeof GameAudio !== 'undefined') GameAudio.setPaused(false);
+    focusGameFrame();
+    if (typeof cb === 'function') cb();
+}
+
+function skipCountdown() {
+    if (!_countdownTimer) return;
+    if (typeof audio !== 'undefined') audio.playCountdown(true);
+    _finishCountdown();
+}
+
+function startStepBackCountdown(seconds, onDone) {
+    _clearCountdown();
+    const ov = document.getElementById('game-countdown');
+    const numEl = document.getElementById('countdown-num');
+    const promptEl = document.getElementById('countdown-prompt');
+    if (!ov || !numEl || !seconds || seconds <= 0) {
+        setGameDesiredPaused(false);
+        MotionHUD.setPaused(false);
+        if (typeof GameAudio !== 'undefined') GameAudio.setPaused(false);
+        focusGameFrame();
+        if (typeof onDone === 'function') onDone();
+        return;
+    }
+
+    _countdownDoneCb = onDone || null;
+    setGameDesiredPaused(true);
+    MotionHUD.setPaused(true);
+    if (typeof GameAudio !== 'undefined') GameAudio.setPaused(true);
+
+    if (promptEl) {
+        promptEl.innerText = window.KEYBOARD_MODE ? 'GET READY · KEYBOARD CONTROLS' : 'STEP BACK INTO FRAME';
+    }
+
+    let left = seconds;
+    const paint = (text, isGo) => {
+        numEl.innerText = text;
+        numEl.classList.toggle('go', !!isGo);
+        numEl.style.animation = 'none';
+        void numEl.offsetWidth;
+        numEl.style.animation = '';
+        if (typeof audio !== 'undefined' && typeof audio.playCountdown === 'function') {
+            audio.playCountdown(!!isGo);
+        }
+    };
+
+    ov.classList.add('active');
+    paint(String(left), false);
+
+    _countdownTimer = setInterval(() => {
+        left--;
+        if (left > 0) {
+            paint(String(left), false);
+        } else {
+            paint('GO!', true);
+            clearInterval(_countdownTimer);
+            _countdownTimer = null;
+            setTimeout(() => _finishCountdown(), 420);
+        }
+    }, 850);
+}
+
+function togglePauseMVP() {
+    // Ignore pause toggle while countdown or circuit rest breather is showing
+    const cd = document.getElementById('game-countdown');
+    const br = document.getElementById('circuit-breather');
+    if ((cd && cd.classList.contains('active')) || (br && br.classList.contains('active'))) return;
+
+    _gameUserPaused = !_gameUserPaused;
+    const ov = document.getElementById('game-pause-overlay');
+    const btn = document.getElementById('btn-pause-mvp');
+    if (ov) ov.classList.toggle('active', _gameUserPaused);
+    if (btn) {
+        btn.innerText = _gameUserPaused ? '▶ RESUME' : '⏸ PAUSE';
+        btn.classList.toggle('green', _gameUserPaused);
+    }
+    setGameDesiredPaused(_gameUserPaused);
+    MotionHUD.setPaused(_gameUserPaused);
+    if (typeof GameAudio !== 'undefined') GameAudio.setPaused(_gameUserPaused);
+    if (typeof setCircuitPaused === 'function') setCircuitPaused(_gameUserPaused);
+    if (typeof audio !== 'undefined') audio.playClick();
+    if (!_gameUserPaused) focusGameFrame();
+}
+
+window.addEventListener('keydown', (e) => {
+    const screenGame = document.getElementById('screen-game');
+    if (!screenGame || !screenGame.classList.contains('active')) return;
+    if (e.code === 'Space' && _countdownTimer) {
+        e.preventDefault();
+        skipCountdown();
+    } else if (e.code === 'Escape') {
+        e.preventDefault();
+        togglePauseMVP();
+    }
+});
+
+function launchMVP(filename, opts) {
+    // Gentle one-time nudge: an uncalibrated single-game launch offers calibration first (skipped in Keyboard Mode).
+    if (!window.KEYBOARD_MODE && typeof poseDetector !== 'undefined' && !(poseDetector.baselines && poseDetector.baselines.calibrated)
         && !window.__calibNudged && typeof app !== 'undefined') {
         window.__calibNudged = true;
         if (confirm('For the most accurate motion control, calibrate first (~30s). Calibrate now?\n\n(Press Cancel to play without calibrating.)')) {
@@ -174,8 +333,18 @@ function launchMVP(filename) {
         document.getElementById('screen-game').classList.add('active');
     }
 
-    const frame = document.getElementById('game-frame');
-    frame.src = filename;
+    // Reset pause UI state cleanly
+    _gameUserPaused = false;
+    const pauseOv = document.getElementById('game-pause-overlay');
+    if (pauseOv) pauseOv.classList.remove('active');
+    const pauseBtn = document.getElementById('btn-pause-mvp');
+    if (pauseBtn) { pauseBtn.innerText = '⏸ PAUSE'; pauseBtn.classList.remove('green'); }
+
+    const badge = document.getElementById('live-move-badge');
+    if (badge) {
+        badge.classList.remove('flash');
+        badge.innerText = window.KEYBOARD_MODE ? '⌨ KEYBOARD MODE' : 'READY · MOVE TO PLAY';
+    }
 
     const meta = GAME_META[filename] || { title: 'FIT-ARCADE', ar: 1.3333 };
     const stage = document.getElementById('game-stage');
@@ -196,15 +365,47 @@ function launchMVP(filename) {
         showExpectedMove(pm);
     }
 
+    // Start single-game workout tracking so standalone play earns XP, streak & summary card too!
+    const inCircuit = typeof circuitActive !== 'undefined' && circuitActive;
+    if (!inCircuit && typeof WorkoutSession !== 'undefined') {
+        WorkoutSession.start(meta.title);
+        WorkoutSession.countGame();
+    }
+
+    const countdownSec = (opts && typeof opts.countdownSec === 'number')
+        ? opts.countdownSec
+        : (window.KEYBOARD_MODE ? 2 : 3);
+    setGameDesiredPaused(countdownSec > 0);
+
+    const frame = document.getElementById('game-frame');
+    frame.src = filename;
+
     if (typeof motionBus !== 'undefined') motionBus.attachFrame(frame);
     if (typeof GameAudio !== 'undefined') GameAudio.start(filename);
     if (window.__researchOn && typeof DataLogger !== 'undefined') DataLogger.start({ game: filename });
     MotionHUD.start();
     if (typeof DifficultyController !== 'undefined') DifficultyController.start();
+
+    startStepBackCountdown(countdownSec, opts && opts.onCountdownDone);
 }
 
 function quitMVP() {
-    if (typeof stopCircuitIfActive === 'function') stopCircuitIfActive();
+    _clearCountdown();
+    _gameUserPaused = false;
+    setGameDesiredPaused(false);
+    const pauseOv = document.getElementById('game-pause-overlay');
+    if (pauseOv) pauseOv.classList.remove('active');
+    const pauseBtn = document.getElementById('btn-pause-mvp');
+    if (pauseBtn) { pauseBtn.innerText = '⏸ PAUSE'; pauseBtn.classList.remove('green'); }
+
+    const wasCircuit = typeof circuitActive !== 'undefined' && circuitActive;
+    let singleStats = null;
+    if (wasCircuit) {
+        if (typeof stopCircuitIfActive === 'function') stopCircuitIfActive();
+    } else if (typeof WorkoutSession !== 'undefined' && WorkoutSession.active) {
+        WorkoutSession.captureScore();
+        singleStats = WorkoutSession.end();
+    }
 
     document.getElementById('game-frame').src = '';
 
@@ -214,6 +415,20 @@ function quitMVP() {
     MotionHUD.stop();
     if (typeof DifficultyController !== 'undefined') DifficultyController.stop();
     if (typeof MoveDemo !== 'undefined') MoveDemo.stop();
+
+    // Reward single-game workouts with XP, streak, history & shareable summary card!
+    if (singleStats && (singleStats.elapsed >= 5 || singleStats.reps > 0 || singleStats.score > 0)
+        && typeof recordWorkout === 'function' && typeof populateSummary === 'function') {
+        const prog = recordWorkout(singleStats);
+        populateSummary(singleStats, prog);
+        if (typeof renderProgress === 'function') renderProgress();
+        if (typeof app !== 'undefined') app.showScreen('summary');
+        else {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById('screen-summary').classList.add('active');
+        }
+        return;
+    }
 
     if (typeof app !== 'undefined') {
         app.showScreen('home');

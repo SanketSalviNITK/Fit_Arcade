@@ -64,9 +64,9 @@ const GameAudio = {
         if (this._wired || typeof motionBus === 'undefined') return;
         this._wired = true;
 
-        // Movement SFX from the real motion events (only while a game is active).
+        // Movement SFX from the real motion events (only while a game is active and unpaused).
         motionBus.on('*', (evt) => {
-            if (!this._active) return;
+            if (!this._active || this._paused) return;
             const name = EVENT_SFX[evt];
             if (!name) return;
             const now = (performance && performance.now) ? performance.now() : Date.now();
@@ -125,9 +125,18 @@ const GameAudio = {
         motionBus.sendControl('rhythm', { mode, beatMs });
     },
 
+    /** Pause/resume game music & motion SFX during countdown or user pause. */
+    setPaused(paused) {
+        this._paused = !!paused;
+        if (typeof audio !== 'undefined' && typeof audio.setMusicPaused === 'function') {
+            audio.setMusicPaused(this._paused);
+        }
+    },
+
     /** Stop all game audio. Called from quitMVP()/endCircuit(). */
     stop() {
         this._active = false;
+        this._paused = false;
         if (typeof audio !== 'undefined') audio.stopMusic();
     }
 };

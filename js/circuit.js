@@ -25,6 +25,7 @@ const WORKOUT_PROGRAM = {
 };
 
 let circuitActive = false;
+let circuitPaused = false;
 let circuitInterval = null;
 let workoutSteps = [];
 let workoutStepIndex = 0;
@@ -111,15 +112,15 @@ function buildWorkoutSteps(program) {
     return steps;
 }
 
-// ---- Workout stat tracker (feeds the shareable summary) ----
+// ---- Workout stat tracker (feeds the shareable summary for BOTH circuits & single games) ----
 const WorkoutSession = {
     active: false, stats: null, _unsub: [],
-    start() {
+    start(programName) {
         this._unsub.forEach(f => f && f()); this._unsub = [];
         this.active = true;
         this.stats = {
             reps: 0, score: 0, startT: Date.now(), elapsed: 0,
-            hrSum: 0, hrCount: 0, hrPeak: 0, games: 0, program: WORKOUT_PROGRAM.name
+            hrSum: 0, hrCount: 0, hrPeak: 0, games: 0, program: programName || WORKOUT_PROGRAM.name
         };
         if (typeof motionBus !== 'undefined')
             this._unsub.push(motionBus.on('rep', () => { this.stats.reps++; }));
@@ -142,10 +143,10 @@ const WorkoutSession = {
 };
 
 // ---- Phased circuit runner ----
-// The circuit always begins with calibration; confirming it starts startCircuit().
+// The circuit begins with calibration unless running in Keyboard Mode.
 function startWorkoutFlow() {
     if (typeof audio !== 'undefined') { audio.init(); audio.playClick(); }
-    if (typeof app !== 'undefined' && typeof app.goToCalibration === 'function') {
+    if (!window.KEYBOARD_MODE && typeof app !== 'undefined' && typeof app.goToCalibration === 'function') {
         app.pendingCircuit = true;
         app.goToCalibration();
     } else {
@@ -155,16 +156,22 @@ function startWorkoutFlow() {
 
 function startCircuit() {
     circuitActive = true;
+    circuitPaused = false;
     workoutSteps = buildWorkoutSteps(WORKOUT_PROGRAM);
     workoutStepIndex = 0;
-    WorkoutSession.start();
+    WorkoutSession.start(WORKOUT_PROGRAM.name);
     runWorkStep();
+}
+
+function setCircuitPaused(paused) {
+    circuitPaused = !!paused;
 }
 
 function stopCircuitIfActive() {
     if (!circuitActive) return;
     clearInterval(circuitInterval);
     circuitActive = false;
+    circuitPaused = false;
     WorkoutSession.end();
     const hud = document.getElementById('circuit-hud');
     const breather = document.getElementById('circuit-breather');
@@ -175,7 +182,24 @@ function stopCircuitIfActive() {
 function runWorkStep() {
     clearInterval(circuitInterval);
     const step = workoutSteps[workoutStepIndex];
-    launchMVP(step.file);
+    const startTimer = () => {
+        let timeLeft = step.work;
+        const hudTimer = document.getElementById('circuit-timer');
+        if (hudTimer) hudTimer.innerText = formatTime(timeLeft);
+        circuitInterval = setInterval(() => {
+            if (circuitPaused) return;
+            timeLeft--;
+            if (hudTimer) hudTimer.innerText = formatTime(timeLeft);
+            if (timeLeft <= 0) {
+                WorkoutSession.captureScore();
+                workoutStepIndex++;
+                if (workoutStepIndex >= workoutSteps.length) endCircuit();
+                else runRestStep();
+            }
+        }, 1000);
+    };
+
+    launchMVP(step.file, { countdownSec: workoutStepIndex === 0 ? 3 : 2, onCountdownDone: startTimer });
     WorkoutSession.countGame();
     if (typeof DifficultyController !== 'undefined') DifficultyController.setTarget(step.effortTarget);
 
@@ -188,19 +212,7 @@ function runWorkStep() {
     document.getElementById('circuit-breather').classList.remove('active');
     hud.classList.add('active');
     if (hudLabel) hudLabel.innerText = step.phase + ' · WORK';
-
-    let timeLeft = step.work;
-    hudTimer.innerText = formatTime(timeLeft);
-    circuitInterval = setInterval(() => {
-        timeLeft--;
-        hudTimer.innerText = formatTime(timeLeft);
-        if (timeLeft <= 0) {
-            WorkoutSession.captureScore();
-            workoutStepIndex++;
-            if (workoutStepIndex >= workoutSteps.length) endCircuit();
-            else runRestStep();
-        }
-    }, 1000);
+    if (hudTimer) hudTimer.innerText = formatTime(step.work);
 }
 
 function runRestStep() {
@@ -208,6 +220,7 @@ function runRestStep() {
     const next = workoutSteps[workoutStepIndex];
 
     if (typeof GameAudio !== 'undefined') GameAudio.stop();
+    if (typeof setGameDesiredPaused === 'function') setGameDesiredPaused(true); // freeze preloaded next game behind breather!
     document.getElementById('circuit-hud').classList.remove('active');
     document.getElementById('circuit-breather').classList.add('active');
 
@@ -223,6 +236,7 @@ function runRestStep() {
     const bt = document.getElementById('breather-timer');
     bt.innerText = formatTime(timeLeft);
     circuitInterval = setInterval(() => {
+        if (circuitPaused) return;
         timeLeft--;
         bt.innerText = formatTime(timeLeft);
         if (timeLeft <= 0) runWorkStep();

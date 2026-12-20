@@ -124,8 +124,8 @@ manuscript.
 
 # Acknowledgements
 
-We thank Anuradha Nagare, Pramod Jain SA, Anita Thengade, Sagar Apune, Mansi Sharma,
-Vibhanshi Moon, and Ruchi Shukla for contributions to the design research in
+We thank Anuradha Nagare, Sagar Apune, Anita Thengade, Mansi Sharma, Vibhanshi Moon,
+Ruchi Shukla, and Sharvari Mendhe for contributions to the design research in
 @salvi2026sdps. This work received no specific external funding.
 
 # References

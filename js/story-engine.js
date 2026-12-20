@@ -882,7 +882,18 @@
 
             CutscenePlayer.play(ch.intro, () => {
                 if (!this.active) return;
-                this._launchChapterGame(ch);
+                const go = () => {
+                    if (!this.active) return;
+                    this._launchChapterGame(ch);
+                };
+                if (typeof MissionBriefing !== 'undefined' && MissionBriefing.open) {
+                    MissionBriefing.open(ch.file, {
+                        chapterLabel: `CHAPTER ${ch.num} · ${ch.act}`,
+                        onStart: go
+                    });
+                } else {
+                    go();
+                }
             });
         },
 
@@ -1009,6 +1020,7 @@
             this._clearChapterTimers();
             CutscenePlayer.stop();
             TransitionPlayer.stop();
+            if (typeof MissionBriefing !== 'undefined') MissionBriefing.close();
             this.active = false;
             this._paused = false;
             const hud = document.getElementById('circuit-hud');

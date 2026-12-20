@@ -1,0 +1,114 @@
+[
+  {
+    "id": "arm_flap",
+    "label": "ARM FLAP / FLY",
+    "muscle": "Shoulders \u00b7 Upper Back",
+    "file": "assets/coach/moves/arm_flap.gif",
+    "size_kb": 74.2,
+    "source": "nova_hologram_rig"
+  },
+  {
+    "id": "lat_pull",
+    "label": "LAT PULL-DOWN",
+    "muscle": "Lats \u00b7 Upper Back \u00b7 Biceps",
+    "file": "assets/coach/moves/lat_pull.gif",
+    "size_kb": 81.7,
+    "source": "nova_hologram_rig"
+  },
+  {
+    "id": "arms_overhead",
+    "label": "ARMS OVERHEAD",
+    "muscle": "Shoulders \u00b7 Core",
+    "file": "assets/coach/moves/arms_overhead.gif",
+    "size_kb": 110.3,
+    "source": "nova_hologram_rig"
+  },
+  {
+    "id": "squat",
+    "label": "SQUAT HOLD",
+    "muscle": "Quads \u00b7 Glutes",
+    "file": "assets/coach/moves/squat.gif",
+    "size_kb": 96.4,
+    "source": "nova_hologram_rig"
+  },
+  {
+    "id": "jump",
+    "label": "PLYO JUMP",
+    "muscle": "Legs \u00b7 Calves \u00b7 Cardio",
+    "file": "assets/coach/moves/jump.gif",
+    "size_kb": 122.2,
+    "source": "nova_hologram_rig"
+  },
+  {
+    "id": "lean",
+    "label": "TORSO LEAN L / R",
+    "muscle": "Obliques \u00b7 Balance",
+    "file": "assets/coach/moves/lean.gif",
+    "size_kb": 107.4,
+    "source": "nova_hologram_rig"
+  },
+  {
+    "id": "jab",
+    "label": "STRAIGHT JAB",
+    "muscle": "Chest \u00b7 Arms \u00b7 Cardio",
+    "file": "assets/coach/moves/jab.gif",
+    "size_kb": 75.7,
+    "source": "nova_hologram_rig"
+  },
+  {
+    "id": "cross_punch",
+    "label": "CROSS-PUNCH TWIST",
+    "muscle": "Core Rotation \u00b7 Shoulders",
+    "file": "assets/coach/moves/cross_punch.gif",
+    "size_kb": 58.6,
+    "source": "nova_hologram_rig"
+  },
+  {
+    "id": "uppercut",
+    "label": "UPPERCUT",
+    "muscle": "Biceps \u00b7 Delts \u00b7 Core",
+    "file": "assets/coach/moves/uppercut.gif",
+    "size_kb": 90.2,
+    "source": "nova_hologram_rig"
+  },
+  {
+    "id": "kick",
+    "label": "HIGH KICK",
+    "muscle": "Hip Flexors \u00b7 Glutes",
+    "file": "assets/coach/moves/kick.gif",
+    "size_kb": 99.0,
+    "source": "nova_hologram_rig"
+  },
+  {
+    "id": "guard",
+    "label": "GUARD SHIELD",
+    "muscle": "Arms \u00b7 Core Brace",
+    "file": "assets/coach/moves/guard.gif",
+    "size_kb": 82.4,
+    "source": "nova_hologram_rig"
+  },
+  {
+    "id": "superman_thrust",
+    "label": "SUPERMAN THRUST",
+    "muscle": "Chest \u00b7 Shoulders \u00b7 Core",
+    "file": "assets/coach/moves/superman_thrust.gif",
+    "size_kb": 94.4,
+    "source": "nova_hologram_rig"
+  },
+  {
+    "id": "high_knee",
+    "label": "HIGH KNEES",
+    "muscle": "Hip Flexors \u00b7 Cardio",
+    "file": "assets/coach/moves/high_knee.gif",
+    "size_kb": 70.5,
+    "source": "nova_hologram_rig"
+  },
+  {
+    "id": "aum_breath",
+    "label": "AUM HARMONIC BREATH",
+    "muscle": "Vagal Calm \u00b7 Heart Rate",
+    "file": "assets/coach/moves/aum_breath.gif",
+    "size_kb": 144.7,
+    "source": "nova_hologram_rig"
+  }
+]

@@ -481,13 +481,15 @@
         <!-- ================= GAMEPLAY SCREEN ================= -->
         <section id="screen-game" class="screen">
             <div class="game-screen-layout">
-                <!-- Left Rail: 16-Bit Pose Coach (Nova) -->
+                <!-- Left Rail: Nova Live Motion Coach -->
                 <div class="game-demo-rail">
-                    <div class="rail-cam-label"><span class="status-dot crimson"></span> NEXT MOVE</div>
+                    <div class="rail-cam-label"><span class="status-dot crimson"></span> NOVA COACH</div>
                     <div class="camera-preview-box move-demo-box">
-                        <canvas id="move-demo-canvas" width="300" height="400"></canvas>
+                        <img id="coach-move-gif" class="coach-move-gif" src="assets/coach/moves/arm_flap.gif" alt="Nova motion demo" />
+                        <canvas id="move-demo-canvas" width="300" height="400" style="display:none"></canvas>
                     </div>
                     <div class="move-demo-label" id="move-demo-label">GET READY</div>
+                    <div class="coach-move-cue" id="coach-move-cue">Stand centered inside camera frame</div>
                 </div>
 
                 <!-- Center Arcade Cabinet Stage -->
@@ -572,6 +574,7 @@
                         </div>
                         <div class="rail-action-stack">
                             <button id="btn-story-next" class="btn-arcade full" style="display: none;" onclick="StoryMode.completeCurrentChapter()">NEXT CHAPTER</button>
+                            <button id="btn-open-briefing" type="button" class="btn-ghost full" onclick="openActiveBriefing()">MOTION BRIEFING</button>
                             <button id="btn-pause-mvp" class="btn-arcade yellow full" onclick="togglePauseMVP()">PAUSE</button>
                             <button class="btn-arcade pink full" onclick="quitMVP()">FINISH &amp; SUMMARY</button>
                         </div>
@@ -629,6 +632,39 @@
 
     </div>
 
+    <!-- Interactive Mission Briefing & Motion Warm-Up Modal -->
+    <div id="mission-briefing-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="brief-title">
+        <div class="arcade-panel mission-briefing-box">
+            <div class="brief-header">
+                <img src="assets/story/cinematic/portrait_nova_arcane.jpg" alt="Coach Nova" class="brief-nova-avatar" />
+                <div class="brief-header-copy">
+                    <div class="brief-top-tags">
+                        <span class="brief-kicker" id="brief-kicker">MISSION BRIEFING</span>
+                        <span class="brief-muscle-pill" id="brief-muscle">FULL BODY</span>
+                    </div>
+                    <h2 class="brief-title" id="brief-title">STAGE BRIEFING</h2>
+                    <p class="brief-coach-line" id="brief-coach-line">"Watch my form below — test each move or press SPACE to dive straight in."</p>
+                </div>
+            </div>
+
+            <div class="brief-warmup-bar" id="brief-warmup-status">
+                REVIEW MOVES &amp; PRESS SPACE TO LAUNCH
+            </div>
+
+            <div class="brief-moves-grid" id="brief-moves-grid"></div>
+
+            <div class="brief-footer">
+                <label class="brief-skip-label">
+                    <input type="checkbox" id="brief-skip-seen" onchange="MissionBriefing.toggleSkipSeen(this.checked)" />
+                    <span>Skip briefings for stages I've already seen</span>
+                </label>
+                <button id="btn-brief-start" type="button" class="btn-arcade yellow" onclick="MissionBriefing.startStage()">
+                    START STAGE <kbd>SPACE</kbd>
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- Application scripts -->
     <script src="js/utils/audio.js"></script>
     <script src="js/pose-detector.js"></script>
@@ -645,6 +681,7 @@
     <script src="js/summary.js"></script>
     <script src="js/circuit.js"></script>
     <script src="js/story-data.js"></script>
+    <script src="js/mission-briefing.js"></script>
     <script src="js/story-engine.js"></script>
     <script src="js/hub.js"></script>
     <script type="module" src="js/cloud.js"></script>

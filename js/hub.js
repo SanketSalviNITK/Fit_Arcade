@@ -37,17 +37,20 @@ const GAME_PRIMARY_MOVE = {
 // only animates a move WHEN one is actually needed (not a perpetual loop).
 let _moveDemoIdleTimer = null;
 function showExpectedMove(move) {
-    if (typeof MoveDemo === 'undefined' || !move) return;
-    MoveDemo.show(move);
+    if (!move) return;
+    if (typeof MoveDemo !== 'undefined') MoveDemo.show(move);
+    if (typeof LiveCoach !== 'undefined') LiveCoach.show(move);
     const dl = document.getElementById('move-demo-label');
     if (dl) dl.innerText = MOVE_LABELS[move] || move;
     if (_moveDemoIdleTimer) clearTimeout(_moveDemoIdleTimer);
     if (move !== 'idle') {
         _moveDemoIdleTimer = setTimeout(() => {
-            MoveDemo.show('idle');
+            if (typeof MoveDemo !== 'undefined') MoveDemo.show('idle');
+            const fallback = (_activeGameFile && GAME_PRIMARY_MOVE[_activeGameFile]) || 'idle';
+            if (typeof LiveCoach !== 'undefined') LiveCoach.show(fallback);
             const l = document.getElementById('move-demo-label');
-            if (l) l.innerText = 'GET READY';
-        }, 1800);
+            if (l) l.innerText = MOVE_LABELS[fallback] || 'GET READY';
+        }, 2200);
     }
 }
 
@@ -205,7 +208,7 @@ function renderGameGrid() {
                 : `<span class="ctrl-chip">${c.move}</span>`
         ).join('');
         return `
-            <article class="game-card" style="--card-accent:${m.accent}" onclick="launchMVP('${file}')" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();launchMVP('${file}');}">
+            <article class="game-card" style="--card-accent:${m.accent}" onclick="launchGameWithBriefing('${file}')" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();launchGameWithBriefing('${file}');}">
                 <div class="game-card-banner" style="background-image:url('${m.banner}')">
                     <span class="game-target">${m.target}</span>
                     <span class="game-play-pill">PLAY</span>
@@ -354,13 +357,37 @@ function setGameDesiredPaused(paused) {
 
 function focusGameFrame() {
     if ((typeof CutscenePlayer !== 'undefined' && CutscenePlayer.active) ||
-        (typeof TransitionPlayer !== 'undefined' && TransitionPlayer.active)) {
+        (typeof TransitionPlayer !== 'undefined' && TransitionPlayer.active) ||
+        (typeof MissionBriefing !== 'undefined' && MissionBriefing.active)) {
         return;
     }
     try {
         const frame = document.getElementById('game-frame');
         if (frame && frame.contentWindow) frame.contentWindow.focus();
     } catch (e) {}
+}
+
+function launchGameWithBriefing(filename) {
+    if (typeof MissionBriefing !== 'undefined' && MissionBriefing.open) {
+        MissionBriefing.open(filename, { onStart: () => launchMVP(filename) });
+    } else {
+        launchMVP(filename);
+    }
+}
+
+function openActiveBriefing() {
+    if (!_activeGameFile || typeof MissionBriefing === 'undefined') return;
+    const wasPaused = _gameUserPaused;
+    setGameDesiredPaused(true);
+    MissionBriefing.open(_activeGameFile, {
+        force: true,
+        onStart: () => {
+            if (!wasPaused) {
+                setGameDesiredPaused(false);
+                focusGameFrame();
+            }
+        }
+    });
 }
 
 // Keep newly loaded iframes synced to desired pause state (prevents running during countdown/rest).
@@ -580,6 +607,7 @@ function launchMVP(filename, opts) {
 
 function quitMVP() {
     _clearCountdown();
+    if (typeof MissionBriefing !== 'undefined') MissionBriefing.close();
     _gameUserPaused = false;
     setGameDesiredPaused(false);
     const pauseOv = document.getElementById('game-pause-overlay');

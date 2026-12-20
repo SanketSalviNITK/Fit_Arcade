@@ -207,10 +207,13 @@ function renderGameGrid() {
                 ? `<span class="ctrl-chip"><kbd>${c.key}</kbd> ${c.short || c.action}</span>`
                 : `<span class="ctrl-chip">${c.move}</span>`
         ).join('');
+        const best = (typeof Store !== 'undefined' && typeof Store.getBestScore === 'function') ? Store.getBestScore(file) : 0;
+        const bestBadge = best > 0 ? `<span class="game-best-pill">BEST ${best.toLocaleString()}</span>` : '';
         return `
             <article class="game-card" style="--card-accent:${m.accent}" onclick="launchGameWithBriefing('${file}')" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();launchGameWithBriefing('${file}');}">
                 <div class="game-card-banner" style="background-image:url('${m.banner}')">
                     <span class="game-target">${m.target}</span>
+                    ${bestBadge}
                     <span class="game-play-pill">PLAY</span>
                 </div>
                 <div class="game-card-body">
@@ -646,6 +649,7 @@ function quitMVP() {
         const prog = recordWorkout(singleStats);
         populateSummary(singleStats, prog);
         if (typeof renderProgress === 'function') renderProgress();
+        renderGameGrid();
         if (typeof app !== 'undefined') app.showScreen('summary');
         else {
             document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
@@ -654,6 +658,7 @@ function quitMVP() {
         return;
     }
 
+    renderGameGrid();
     if (typeof app !== 'undefined') {
         app.showScreen('home');
     } else {
@@ -740,9 +745,11 @@ function renderStoryHubState(prog) {
             const done = (p.completedChapters || []).includes(i) || p.completed;
             const current = i === p.unlocked && !p.completed;
             const cls = done ? 'done' : (current ? 'current' : '');
+            const sc = (p.stars && Number(p.stars[i])) || (done ? 1 : 0);
+            const starHtml = sc > 0 ? `<span class="story-ch-stars" aria-label="${sc} of 3 stars">${'★'.repeat(sc)}${'☆'.repeat(3 - sc)}</span>` : '';
             return `
                 <button type="button" class="story-ch-card ${cls}" onclick="startStoryFlow(${i})">
-                    <span class="story-ch-act">CH ${ch.num} · ${ch.act.split('·')[0].trim()}</span>
+                    <span class="story-ch-act">CH ${ch.num} · ${ch.act.split('·')[0].trim()} ${starHtml}</span>
                     <span class="story-ch-title">${ch.title}</span>
                     <span class="story-ch-meta">${done ? 'CLEARED ✓' : ch.objective}</span>
                 </button>

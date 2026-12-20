@@ -101,3 +101,41 @@ test('all 9 chapter Reality Shift transition MP4s and manifest exist and resolve
     E.TransitionPlayer.play(1, () => { called = true; });
     assert.equal(called, true);
 });
+
+test('StoryEngine awards 1-3 chapter stars and preserves highest earned star rating', () => {
+    const { get } = loadScripts(['js/story-engine.js']);
+    const E = get('StoryEngine');
+    const store = new Map();
+    const fakeLS = { getItem: (k) => store.get(k) || null, setItem: (k, v) => store.set(k, v) };
+
+    assert.equal(E.computeChapterStars(260, 14, 'timed'), 3);
+    assert.equal(E.computeChapterStars(95, 6, 'timed'), 2);
+    assert.equal(E.computeChapterStars(10, 1, 'timed'), 1);
+    assert.equal(E.computeChapterStars(250, 12, 'victory'), 3);
+
+    let prog = E.loadProgress(fakeLS);
+    prog = E.unlockChapter(prog, 1, 9, fakeLS, 3);
+    assert.equal(prog.stars[0], 3);
+    // Replaying with lower star rating never downgrades existing 3 stars
+    prog = E.unlockChapter(prog, 1, 9, fakeLS, 1);
+    assert.equal(prog.stars[0], 3);
+});
+
+test('Store records per-game personal bests and RetroAudio splits music vs voice volumes', () => {
+    const store = new Map();
+    const fakeLS = { getItem: (k) => store.get(k) || null, setItem: (k, v) => store.set(k, v) };
+    const { get } = loadScripts(['js/store.js', 'js/utils/audio.js'], { localStorage: fakeLS });
+    const Store = get('Store');
+    const audio = get('audio');
+
+    assert.equal(Store.getBestScore('games/jetpack-flappy.html'), 0);
+    assert.deepEqual({ ...Store.recordBestScore('games/jetpack-flappy.html', 420) }, { best: 420, isNew: true });
+    assert.deepEqual({ ...Store.recordBestScore('games/jetpack-flappy.html', 200) }, { best: 420, isNew: false });
+    assert.equal(Store.getBestScore('games/jetpack-flappy.html'), 420);
+
+    audio.setMasterVolume(0.8);
+    audio.setMusicVolume(0.5);
+    audio.setVoiceVolume(1.0);
+    assert.ok(Math.abs(audio.getVoiceVolume() - 0.8) < 1e-6);
+    assert.ok(Math.abs(audio._musicTargetGain() - (0.8 * 0.5 * 0.16)) < 1e-6);
+});

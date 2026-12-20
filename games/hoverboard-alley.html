@@ -299,6 +299,9 @@
                 if (jumpY <= 0.05) jumpVel = 9.5;
             }
             let poseSteerActive = false;
+            let pendingPoseLane = 1;
+            let pendingLaneHoldMs = 0;
+            const LEAN_HYSTERESIS_MS = 120;
             window.addEventListener('message', (e) => {
                 if (e.data && e.data.source === 'fitarcade' && e.data.kind === 'pose') {
                     poseSteerActive = true;
@@ -359,12 +362,24 @@
                 rungs.forEach(r => scroll(r, dz));
                 pillars.forEach(p => scroll(p, dz));
 
-                // Continuous 3-lane torso lean steering in Exergame mode (lean left=0, upright=1, lean right=2)
+                // Continuous 3-lane torso lean steering with 120ms hysteresis to eliminate lane-edge jitter
                 if (poseSteerActive && window.poseDetector && window.poseDetector.posture) {
                     const p = window.poseDetector.posture;
-                    if (p.isLeaningLeft && !p.isLeaningRight) targetLane = 0;
-                    else if (p.isLeaningRight && !p.isLeaningLeft) targetLane = 2;
-                    else targetLane = 1;
+                    const desiredLane = (p.isLeaningLeft && !p.isLeaningRight) ? 0
+                                      : (p.isLeaningRight && !p.isLeaningLeft) ? 2 : 1;
+                    if (desiredLane === targetLane) {
+                        pendingPoseLane = desiredLane;
+                        pendingLaneHoldMs = 0;
+                    } else if (desiredLane === pendingPoseLane) {
+                        pendingLaneHoldMs += dt * 1000;
+                        if (pendingLaneHoldMs >= LEAN_HYSTERESIS_MS) {
+                            targetLane = desiredLane;
+                            pendingLaneHoldMs = 0;
+                        }
+                    } else {
+                        pendingPoseLane = desiredLane;
+                        pendingLaneHoldMs = 0;
+                    }
                 }
 
                 // player lane lerp + a little banking tilt

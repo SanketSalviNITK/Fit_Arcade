@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>FIT-ARCADE — Motion &amp; Arcade Workout Deck</title>
+    <meta name="theme-color" content="#0b0e14">
+    <link rel="manifest" href="manifest.webmanifest">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ffb800'/%3E%3Crect x='6' y='8' width='20' height='16' rx='2' fill='none' stroke='%230b0e14' stroke-width='2.6'/%3E%3Cpath d='M12 13v6M9 16h6' stroke='%230b0e14' stroke-width='2.4' stroke-linecap='square'/%3E%3Ccircle cx='20' cy='14.5' r='1.4' fill='%230b0e14'/%3E%3Ccircle cx='22.5' cy='17.5' r='1.4' fill='%230b0e14'/%3E%3C/svg%3E">
     <link rel="stylesheet" href="css/style.css">
 
@@ -126,7 +128,7 @@
                 <button type="button" class="btn-ghost danger" onclick="closeStoryModal()">CLOSE</button>
             </div>
             <p class="story-modal-lead">
-                Follow Nova across all 9 stages with animated 16-bit cutscenes — recover the Cure Drive, defeat the rogue AI VEX-9, and restore city resonance.
+                Follow Nova across all 9 stages with voiced Arcane 2.5D &amp; 16-bit cutscenes — recover the Cure Drive, defeat the rogue AI VEX-9, and restore city resonance.
             </p>
             <div id="story-chapter-list" class="story-chapter-list"></div>
             <div class="story-modal-footer">
@@ -151,6 +153,14 @@
                     <div class="slider-row">
                         <label for="slider-master-vol">MASTER VOLUME</label>
                         <input type="range" id="slider-master-vol" class="neon-slider" min="0" max="1" step="0.1" value="1">
+                    </div>
+                    <div class="slider-row">
+                        <label for="slider-music-vol">MUSIC VOLUME</label>
+                        <input type="range" id="slider-music-vol" class="neon-slider" min="0" max="1" step="0.05" value="0.85">
+                    </div>
+                    <div class="slider-row">
+                        <label for="slider-voice-vol">VOICE &amp; VIDEO VOLUME</label>
+                        <input type="range" id="slider-voice-vol" class="neon-slider" min="0" max="1" step="0.05" value="1">
                     </div>
                     <div class="slider-row">
                         <label for="slider-sfx-vol">SFX VOLUME</label>
@@ -250,7 +260,7 @@
                         <div>
                             <div class="hero-kicker">GUIDED FULL-BODY SESSION</div>
                             <h2 class="hero-title">WARM-UP &rarr; HIIT &rarr; COOL-DOWN</h2>
-                            <p class="hero-copy">Rotate through all 7 arcade stages with automatic rest breaks, adaptive pacing, and a full post-workout telemetry card.</p>
+                            <p class="hero-copy">Rotate through all 8 full-body stages — shoulder &amp; core warm-up, 4-stage HIIT peak, and rPPG/AUM cool-down with a shareable telemetry card.</p>
                         </div>
                         <span id="plan-duration" class="duration-pill">~8 MIN</span>
                     </div>
@@ -462,8 +472,15 @@
                                 <div class="cal-guide-item" id="cal-step-pushup"><span class="status-dot"></span><span>Standing Push-up (0/3)</span></div>
                             </div>
 
+                            <div class="cal-env-pills" id="cal-env-pills">
+                                <span class="cal-env-pill" id="cal-pill-dist">DISTANCE: CHECKING</span>
+                                <span class="cal-env-pill" id="cal-pill-center">CENTER: CHECKING</span>
+                                <span class="cal-env-pill" id="cal-pill-light">LIGHTING: OK</span>
+                            </div>
+
                             <div class="visual-aid-container">
-                                <canvas id="visual-aid-canvas" width="240" height="120"></canvas>
+                                <img id="cal-coach-gif" class="cal-coach-gif" src="assets/coach/moves/aum_breath.gif" alt="Nova calibration demo" />
+                                <canvas id="visual-aid-canvas" width="240" height="120" style="display:none"></canvas>
                             </div>
                         </div>
 
@@ -685,5 +702,12 @@
     <script src="js/story-engine.js"></script>
     <script src="js/hub.js"></script>
     <script type="module" src="js/cloud.js"></script>
+    <script>
+        if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js').catch(() => {});
+            });
+        }
+    </script>
 </body>
 </html>

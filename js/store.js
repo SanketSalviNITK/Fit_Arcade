@@ -9,9 +9,10 @@
  */
 const Store = {
     KEYS: {
-        calib:    'fitarcade.calibration',
-        history:  'fitarcade.history',
-        progress: 'fitarcade.progress'
+        calib:      'fitarcade.calibration',
+        history:    'fitarcade.history',
+        progress:   'fitarcade.progress',
+        bestScores: 'fitarcade.bestScores'
     },
 
     _get(key, def) {
@@ -23,6 +24,25 @@ const Store = {
     // ---- calibration ----
     loadCalibration() { return this._get(this.KEYS.calib, null); },
     saveCalibration(baselines) { this._set(this.KEYS.calib, baselines); },
+
+    // ---- per-game personal bests ----
+    getBestScores() { return this._get(this.KEYS.bestScores, {}); },
+    getBestScore(gameFile) {
+        const all = this.getBestScores();
+        return Number(all[gameFile]) || 0;
+    },
+    recordBestScore(gameFile, score) {
+        const s = Math.max(0, Math.floor(Number(score) || 0));
+        if (!gameFile || s <= 0) return { best: this.getBestScore(gameFile), isNew: false };
+        const all = this.getBestScores();
+        const prev = Number(all[gameFile]) || 0;
+        if (s > prev) {
+            all[gameFile] = s;
+            this._set(this.KEYS.bestScores, all);
+            return { best: s, isNew: true };
+        }
+        return { best: prev, isNew: false };
+    },
 
     // ---- workout history ----
     getHistory() { return this._get(this.KEYS.history, []); },

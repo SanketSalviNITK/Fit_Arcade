@@ -1,0 +1,17 @@
+{
+  "name": "FIT-ARCADE — Full-Body Motion Exergaming",
+  "short_name": "FIT-ARCADE",
+  "description": "Markerless browser-based full-body motion exergaming arcade with 9 stages, Story Campaign Mode, rPPG heart rate, and AUM breath cool-down.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#090c14",
+  "theme_color": "#0b0e14",
+  "orientation": "landscape",
+  "icons": [
+    {
+      "src": "assets/story/cinematic/portrait_nova_arcane.jpg",
+      "sizes": "160x160",
+      "type": "image/jpeg"
+    }
+  ]
+}

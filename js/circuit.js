@@ -8,18 +8,18 @@ const WORKOUT_PROGRAM = {
     name: 'FULL-BODY INTERMEDIATE',
     phases: [
         { name: 'WARM-UP', color: 'var(--success-green)', work: 30, rest: 12, target: 0.40, games: [
-            { file: 'games/jetpack-flappy.html',   exercise: 'ARM RAISES & BLASTS', target: 'Shoulders / Mobility' },
-            { file: 'games/hoverboard-alley.html', exercise: 'SIDE LEANS & HOPS',   target: 'Obliques / Balance' },
-            { file: 'games/industrial-rope.html',  exercise: 'HIGH KNEES & CURLS',  target: 'Cardio / Biceps' }
+            { file: 'games/jetpack-flappy.html',   exercise: 'ARM FLAPS & BLASTS',      target: 'Shoulders / Upper Back' },
+            { file: 'games/hoverboard-alley.html', exercise: 'CONTINUOUS LEAN CARVES',  target: 'Obliques / Balance' },
+            { file: 'games/industrial-rope.html',  exercise: 'LAT PULLS & HIGH KNEES',  target: 'Back / Biceps / Cardio' }
         ]},
-        { name: 'HIIT', color: 'var(--primary-neon-pink)', work: 40, rest: 20, target: 0.60, games: [
+        { name: 'HIIT', color: 'var(--primary-neon-pink)', work: 38, rest: 18, target: 0.62, games: [
             { file: 'games/rooftop-runner.html', exercise: 'PARKOUR HIIT (JUMP / SLIDE / PUNCH)', target: 'Legs / Full Body' },
             { file: 'games/street-brawler.html', exercise: '5-MOVE COMBAT (JAB / UPPERCUT / KICK)', target: 'Upper Body / Core' },
-            { file: 'games/wall-climber.html',   exercise: 'WALL LEAPS & GUARD BLOCKS',           target: 'Shoulders / Plyo' }
+            { file: 'games/wall-climber.html',   exercise: 'WALL LEAPS & GUARD BLOCKS',           target: 'Shoulders / Plyo' },
+            { file: 'games/cyber-train.html',    exercise: 'SUPERMAN THRUSTS & SQUAT HOLDS',      target: 'Chest / Core / Legs' }
         ]},
-        { name: 'COOL-DOWN', color: 'var(--primary-cyan)', work: 35, rest: 12, target: 0.35, games: [
-            { file: 'games/cyber-train.html',      exercise: 'PUSH-UPS & SQUAT HOLDS', target: 'Chest / Legs' },
-            { file: 'games/hoverboard-alley.html', exercise: 'OBLIQUE CARVES',         target: 'Core / Cool-Down' }
+        { name: 'COOL-DOWN', color: 'var(--primary-cyan)', work: 45, rest: 10, target: 0.25, games: [
+            { file: 'games/resonance-sanctuary.html', exercise: 'rPPG HEART RATE & 5× AUM BREATH', target: 'Autonomic Recovery' }
         ]}
     ]
 };
@@ -133,7 +133,15 @@ const WorkoutSession = {
             }));
     },
     countGame() { if (this.stats) this.stats.games++; },
-    captureScore() { if (this.stats && typeof motionBus !== 'undefined') this.stats.score += (motionBus.gameScore || 0); },
+    captureScore() {
+        if (this.stats && typeof motionBus !== 'undefined') {
+            const sc = motionBus.gameScore || 0;
+            this.stats.score += sc;
+            if (typeof Store !== 'undefined' && typeof _activeGameFile !== 'undefined' && _activeGameFile && sc > 0) {
+                Store.recordBestScore(_activeGameFile, sc);
+            }
+        }
+    },
     end() {
         this.active = false;
         if (this.stats) this.stats.elapsed = Math.round((Date.now() - this.stats.startT) / 1000);

@@ -3,16 +3,61 @@ class RetroAudio {
         this.ctx = null;
         this.muted = false;
         this.masterVolume = 1.0;
+        this.musicVolume = 0.85;
         this.sfxVolume = 1.0;
+        this.voiceVolume = 1.0;
+        this._loadPrefs();
+    }
+
+    _loadPrefs() {
+        try {
+            const raw = typeof localStorage !== 'undefined' && localStorage.getItem('fitarcade.audio');
+            if (!raw) return;
+            const p = JSON.parse(raw);
+            if (typeof p.master === 'number') this.masterVolume = Math.max(0, Math.min(1, p.master));
+            if (typeof p.music === 'number') this.musicVolume = Math.max(0, Math.min(1, p.music));
+            if (typeof p.sfx === 'number') this.sfxVolume = Math.max(0, Math.min(1, p.sfx));
+            if (typeof p.voice === 'number') this.voiceVolume = Math.max(0, Math.min(1, p.voice));
+        } catch (e) {}
+    }
+
+    _savePrefs() {
+        try {
+            if (typeof localStorage !== 'undefined') {
+                localStorage.setItem('fitarcade.audio', JSON.stringify({
+                    master: this.masterVolume,
+                    music: this.musicVolume,
+                    sfx: this.sfxVolume,
+                    voice: this.voiceVolume
+                }));
+            }
+        } catch (e) {}
     }
 
     setMasterVolume(val) {
         this.masterVolume = Math.max(0, Math.min(1, val));
+        this._savePrefs();
+        this._applyMusicGain();
+    }
+
+    setMusicVolume(val) {
+        this.musicVolume = Math.max(0, Math.min(1, val));
+        this._savePrefs();
         this._applyMusicGain();
     }
 
     setSfxVolume(val) {
         this.sfxVolume = Math.max(0, Math.min(1, val));
+        this._savePrefs();
+    }
+
+    setVoiceVolume(val) {
+        this.voiceVolume = Math.max(0, Math.min(1, val));
+        this._savePrefs();
+    }
+
+    getVoiceVolume() {
+        return this.muted ? 0 : (this.masterVolume * this.voiceVolume);
     }
 
     getVolumeMultiplier() {
@@ -352,7 +397,7 @@ class RetroAudio {
     // theme, all synthesized (no audio files).
 
     _musicTargetGain() {
-        return (this.muted ? 0 : 1) * this.masterVolume * 0.16;
+        return (this.muted ? 0 : 1) * this.masterVolume * this.musicVolume * 0.16;
     }
 
     _applyMusicGain() {
@@ -476,7 +521,7 @@ class RetroAudio {
             const utterance = new SpeechSynthesisUtterance(text);
             utterance.rate = 1.05;
             utterance.pitch = 1.1;
-            utterance.volume = this.masterVolume;
+            utterance.volume = this.getVoiceVolume();
             window.speechSynthesis.speak(utterance);
         }
     }

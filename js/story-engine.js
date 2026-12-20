@@ -17,15 +17,16 @@
         const st = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
         try {
             const raw = st && st.getItem(LS_KEY);
-            if (!raw) return { unlocked: 0, completed: false, completedChapters: [] };
+            if (!raw) return { unlocked: 0, completed: false, completedChapters: [], stars: {} };
             const parsed = JSON.parse(raw);
             return {
                 unlocked: Math.max(0, Number(parsed.unlocked) || 0),
                 completed: !!parsed.completed,
-                completedChapters: Array.isArray(parsed.completedChapters) ? parsed.completedChapters : []
+                completedChapters: Array.isArray(parsed.completedChapters) ? parsed.completedChapters : [],
+                stars: (parsed.stars && typeof parsed.stars === 'object') ? parsed.stars : {}
             };
         } catch (e) {
-            return { unlocked: 0, completed: false, completedChapters: [] };
+            return { unlocked: 0, completed: false, completedChapters: [], stars: {} };
         }
     }
 
@@ -34,14 +35,29 @@
         try { if (st) st.setItem(LS_KEY, JSON.stringify(prog)); } catch (e) {}
     }
 
-    function unlockChapter(prog, chapterIdx, totalChapters, storage) {
+    function computeChapterStars(score, reps, mode) {
+        const sc = Number(score) || 0;
+        const r = Number(reps) || 0;
+        if (mode === 'victory') return sc >= 200 || r >= 10 ? 3 : 2;
+        if (sc >= 220 || r >= 12) return 3;
+        if (sc >= 80 || r >= 5) return 2;
+        return 1;
+    }
+
+    function unlockChapter(prog, chapterIdx, totalChapters, storage, earnedStars) {
         const next = {
             unlocked: Math.min(totalChapters - 1, Math.max(prog.unlocked || 0, chapterIdx)),
             completed: !!prog.completed || chapterIdx >= totalChapters,
-            completedChapters: Array.from(new Set(prog.completedChapters || []))
+            completedChapters: Array.from(new Set(prog.completedChapters || [])),
+            stars: Object.assign({}, prog.stars || {})
         };
-        if (chapterIdx > 0 && !next.completedChapters.includes(chapterIdx - 1)) {
-            next.completedChapters.push(chapterIdx - 1);
+        if (chapterIdx > 0) {
+            const cleared = chapterIdx - 1;
+            if (!next.completedChapters.includes(cleared)) {
+                next.completedChapters.push(cleared);
+            }
+            const s = Math.max(1, Math.min(3, Number(earnedStars) || 1));
+            next.stars[cleared] = Math.max(Number(next.stars[cleared]) || 0, s);
         }
         if (chapterIdx >= totalChapters) {
             next.completed = true;
@@ -206,9 +222,10 @@
             const src = `assets/audio/story/${scene.id}_${this._beatIdx}.mp3`;
             try {
                 const el = new Audio(src);
-                const vol = (typeof audio !== 'undefined' && typeof audio.masterVolume === 'number')
-                    ? Math.max(0, Math.min(1, audio.masterVolume))
+                const rawVol = (typeof audio !== 'undefined')
+                    ? (typeof audio.getVoiceVolume === 'function' ? audio.getVoiceVolume() : audio.masterVolume)
                     : 1.0;
+                const vol = typeof rawVol === 'number' ? Math.max(0, Math.min(1, rawVol)) : 1.0;
                 el.volume = vol;
                 this._voiceEl = el;
                 this._voicePlaying = true;
@@ -286,10 +303,11 @@
             const beat = this._scene.beats[this._beatIdx];
             if (!beat) return;
 
-            // Keep volume synced if user toggles mute mid-cutscene
+            // Keep volume synced if user adjusts voice/mute mid-cutscene
             if (this._voiceEl && typeof audio !== 'undefined') {
                 this._voiceEl.muted = !!audio.muted;
-                if (typeof audio.masterVolume === 'number') this._voiceEl.volume = audio.masterVolume;
+                const vVol = typeof audio.getVoiceVolume === 'function' ? audio.getVoiceVolume() : audio.masterVolume;
+                if (typeof vVol === 'number') this._voiceEl.volume = vVol;
             }
 
             // Animate 2.5D rain & glowing motes
@@ -703,7 +721,8 @@
             const syncAudio = () => {
                 if (typeof audio !== 'undefined') {
                     vid.muted = !!audio.muted;
-                    if (typeof audio.masterVolume === 'number') vid.volume = audio.masterVolume;
+                    const vVol = typeof audio.getVoiceVolume === 'function' ? audio.getVoiceVolume() : audio.masterVolume;
+                    if (typeof vVol === 'number') vid.volume = vVol;
                 } else {
                     vid.muted = false;
                     vid.volume = 0.85;
@@ -960,8 +979,12 @@
 
             const ch = STORY_CAMPAIGN.chapters[this.chapterIndex];
             const nextIdx = this.chapterIndex + 1;
-            const prog = unlockChapter(loadProgress(), nextIdx, STORY_CAMPAIGN.chapters.length);
+            const sc = (typeof motionBus !== 'undefined' && motionBus.gameScore) || 0;
+            const reps = (typeof motionBus !== 'undefined' && motionBus.reps) || 0;
+            const stars = computeChapterStars(sc, reps, ch && ch.mode);
+            const prog = unlockChapter(loadProgress(), nextIdx, STORY_CAMPAIGN.chapters.length, undefined, stars);
             if (typeof renderStoryHubState === 'function') renderStoryHubState(prog);
+            if (typeof renderGameGrid === 'function') renderGameGrid();
 
             const proceed = () => {
                 if (!this.active) return;
@@ -1054,7 +1077,7 @@
     }
 
     const StoryEngine = {
-        loadProgress, saveProgress, unlockChapter,
+        loadProgress, saveProgress, unlockChapter, computeChapterStars,
         getCutsceneStyle, setCutsceneStyle, toggleCutsceneStyle,
         transitionVideoPath, TransitionPlayer,
         CutscenePlayer, StoryMode

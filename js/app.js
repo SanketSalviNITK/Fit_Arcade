@@ -200,10 +200,28 @@ class AppController {
         }
 
         const sliderMasterVol = document.getElementById('slider-master-vol');
-        if (sliderMasterVol) sliderMasterVol.addEventListener('input', (e) => audio.setMasterVolume(parseFloat(e.target.value)));
+        if (sliderMasterVol) {
+            sliderMasterVol.value = String(audio.masterVolume);
+            sliderMasterVol.addEventListener('input', (e) => audio.setMasterVolume(parseFloat(e.target.value)));
+        }
+
+        const sliderMusicVol = document.getElementById('slider-music-vol');
+        if (sliderMusicVol) {
+            sliderMusicVol.value = String(audio.musicVolume);
+            sliderMusicVol.addEventListener('input', (e) => audio.setMusicVolume(parseFloat(e.target.value)));
+        }
+
+        const sliderVoiceVol = document.getElementById('slider-voice-vol');
+        if (sliderVoiceVol) {
+            sliderVoiceVol.value = String(audio.voiceVolume);
+            sliderVoiceVol.addEventListener('input', (e) => audio.setVoiceVolume(parseFloat(e.target.value)));
+        }
 
         const sliderSfxVol = document.getElementById('slider-sfx-vol');
-        if (sliderSfxVol) sliderSfxVol.addEventListener('input', (e) => audio.setSfxVolume(parseFloat(e.target.value)));
+        if (sliderSfxVol) {
+            sliderSfxVol.value = String(audio.sfxVolume);
+            sliderSfxVol.addEventListener('input', (e) => audio.setSfxVolume(parseFloat(e.target.value)));
+        }
 
         const sliderJumpSens = document.getElementById('slider-jump-sens');
         if (sliderJumpSens) sliderJumpSens.addEventListener('input', (e) => { poseDetector.settings.jumpSensitivity = parseFloat(e.target.value); });
@@ -302,6 +320,7 @@ class AppController {
 
             const visualCanvas = document.getElementById('visual-aid-canvas');
             if (visualCanvas) this.drawVisualAidCanvas(visualCanvas);
+            this.updateCalibrationEnvPills(posture);
         }
 
         if (this.currentScreen === 'screen-game') {
@@ -508,7 +527,57 @@ class AppController {
         }
     }
 
+    updateCalibrationEnvPills(posture) {
+        const setPill = (id, text, cls) => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.innerText = text;
+            el.classList.remove('ok', 'warn');
+            if (cls) el.classList.add(cls);
+        };
+        if (!posture || !poseDetector.initialized) {
+            setPill('cal-pill-dist', 'DISTANCE: WAITING', '');
+            setPill('cal-pill-center', 'CENTER: WAITING', '');
+            setPill('cal-pill-light', 'LIGHTING: WAITING', '');
+            return;
+        }
+        if (posture.tooClose) setPill('cal-pill-dist', 'DISTANCE: STEP BACK', 'warn');
+        else if (posture.tooFar) setPill('cal-pill-dist', 'DISTANCE: STEP CLOSER', 'warn');
+        else if (posture.isFullyVisible) setPill('cal-pill-dist', 'DISTANCE: GREAT ✓', 'ok');
+        else setPill('cal-pill-dist', 'DISTANCE: SHOW FULL BODY', 'warn');
+
+        if (posture.tooFarLeft) setPill('cal-pill-center', 'CENTER: SHIFT RIGHT', 'warn');
+        else if (posture.tooFarRight) setPill('cal-pill-center', 'CENTER: SHIFT LEFT', 'warn');
+        else setPill('cal-pill-center', 'CENTER: GOOD ✓', 'ok');
+
+        if (poseDetector.lowBrightness) setPill('cal-pill-light', 'LIGHTING: LOW LIGHT', 'warn');
+        else setPill('cal-pill-light', 'LIGHTING: GOOD ✓', 'ok');
+    }
+
     drawVisualAidCanvas(canvas) {
+        const STATE_ANIM = {
+            SQUAT_TEST: 'squat', JUMP_TEST: 'jump',
+            HIGHKNEE_LEFT_TEST: 'highKneeLeft', HIGHKNEE_RIGHT_TEST: 'highKneeRight',
+            KICK_LEFT_TEST: 'kickLeft', KICK_RIGHT_TEST: 'kickRight',
+            LEAN_LEFT_TEST: 'leanLeft', LEAN_RIGHT_TEST: 'leanRight',
+            PUNCH_LEFT_TEST: 'punchLeft', PUNCH_RIGHT_TEST: 'punchRight',
+            CROSSPUNCH_LEFT_TEST: 'crossPunchLeft', CROSSPUNCH_RIGHT_TEST: 'crossPunchRight',
+            GUARD_TEST: 'guard', UPPERCUT_LEFT_TEST: 'uppercutLeft', UPPERCUT_RIGHT_TEST: 'uppercutRight',
+            CURL_LEFT_TEST: 'curlingLeft', CURL_RIGHT_TEST: 'curlingRight',
+            WIDESTANCE_TEST: 'wideStance', ARMS_OVERHEAD_TEST: 'armsOverhead',
+            PUSHUP_TEST: 'pushup', COMPLETE: 'aum'
+        };
+        const anim = STATE_ANIM[this.calibrationState] || 'idle';
+        const gifImg = document.getElementById('cal-coach-gif');
+        if (gifImg && typeof MissionBriefingEngine !== 'undefined') {
+            const info = MissionBriefingEngine.resolveMoveGif(anim);
+            if (info && info.gif && gifImg.dataset.src !== info.gif) {
+                gifImg.dataset.src = info.gif;
+                gifImg.src = info.gif;
+            }
+        }
+        if (canvas.style.display === 'none') return;
+
         const ctx = canvas.getContext('2d');
         const width = canvas.width;
         const height = canvas.height;
@@ -525,19 +594,6 @@ class AppController {
         }
 
         if (typeof HeroSprites !== 'undefined') {
-            const STATE_ANIM = {
-                SQUAT_TEST: 'squat', JUMP_TEST: 'jump',
-                HIGHKNEE_LEFT_TEST: 'highKneeLeft', HIGHKNEE_RIGHT_TEST: 'highKneeRight',
-                KICK_LEFT_TEST: 'kickLeft', KICK_RIGHT_TEST: 'kickRight',
-                LEAN_LEFT_TEST: 'leanLeft', LEAN_RIGHT_TEST: 'leanRight',
-                PUNCH_LEFT_TEST: 'punchLeft', PUNCH_RIGHT_TEST: 'punchRight',
-                CROSSPUNCH_LEFT_TEST: 'crossPunchLeft', CROSSPUNCH_RIGHT_TEST: 'crossPunchRight',
-                GUARD_TEST: 'guard', UPPERCUT_LEFT_TEST: 'uppercutLeft', UPPERCUT_RIGHT_TEST: 'uppercutRight',
-                CURL_LEFT_TEST: 'curlingLeft', CURL_RIGHT_TEST: 'curlingRight',
-                WIDESTANCE_TEST: 'wideStance', ARMS_OVERHEAD_TEST: 'armsOverhead',
-                PUSHUP_TEST: 'pushup', COMPLETE: 'victory'
-            };
-            const anim = STATE_ANIM[this.calibrationState] || 'idle';
             const phase = (Date.now() % 1100) / 1100;
             const size = Math.min(width, height) * 0.96;
             HeroSprites.drawToCanvas(ctx, anim, phase, Math.round((width - size) / 2), Math.round((height - size) / 2), size);

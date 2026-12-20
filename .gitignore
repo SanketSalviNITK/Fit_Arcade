@@ -18,3 +18,7 @@ data/
 # local-only settings + regeneratable artifacts
 .claude/settings.local.json
 journal-overleaf.zip
+
+# unpublished manuscripts & drafts (keep local only to protect double-blind review & Turnitin/iThenticate)
+papers/
+joss/

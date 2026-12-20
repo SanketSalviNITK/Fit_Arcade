@@ -1,0 +1,92 @@
+[
+  {
+    "chapter": 1,
+    "file": "assets/video/transitions/ch1.mp4",
+    "width": 800,
+    "height": 600,
+    "duration": 2.6,
+    "size_kb": 1127.5,
+    "title": "SKYLINE PERIMETER",
+    "motion": "ARMS UP / JUMP TO THRUST  \u00b7  PUNCH TO BLAST"
+  },
+  {
+    "chapter": 2,
+    "file": "assets/video/transitions/ch2.mp4",
+    "width": 800,
+    "height": 600,
+    "duration": 2.6,
+    "size_kb": 885.3,
+    "title": "ALLEY LOCKDOWN",
+    "motion": "LEAN LEFT / RIGHT TO CARVE  \u00b7  JUMP BARRICADES"
+  },
+  {
+    "chapter": 3,
+    "file": "assets/video/transitions/ch3.mp4",
+    "width": 800,
+    "height": 600,
+    "duration": 2.6,
+    "size_kb": 920.8,
+    "title": "THE TOXIC VAULT",
+    "motion": "HIGH KNEES / CURLS TO CLIMB  \u00b7  LEAN TO SWING"
+  },
+  {
+    "chapter": 4,
+    "file": "assets/video/transitions/ch4.mp4",
+    "width": 800,
+    "height": 400,
+    "duration": 2.6,
+    "size_kb": 675.1,
+    "title": "SKYLINE PURSUIT",
+    "motion": "JUMP GAPS  \u00b7  SQUAT DRONES  \u00b7  PUNCH BARRIERS"
+  },
+  {
+    "chapter": 5,
+    "file": "assets/video/transitions/ch5.mp4",
+    "width": 800,
+    "height": 600,
+    "duration": 2.6,
+    "size_kb": 994.6,
+    "title": "BOULEVARD AMBUSH",
+    "motion": "JAB \u00b7 UPPERCUT \u00b7 KICK \u00b7 GUARD LASERS"
+  },
+  {
+    "chapter": 6,
+    "file": "assets/video/transitions/ch6.mp4",
+    "width": 800,
+    "height": 600,
+    "duration": 2.6,
+    "size_kb": 871.5,
+    "title": "MAINFRAME SHAFT",
+    "motion": "JUMP TO CLIMB  \u00b7  CROSS-PUNCH TO LEAP WALLS"
+  },
+  {
+    "chapter": 7,
+    "file": "assets/video/transitions/ch7.mp4",
+    "width": 800,
+    "height": 600,
+    "duration": 2.6,
+    "size_kb": 800.2,
+    "title": "EXPRESS TUNNEL",
+    "motion": "SUPERMAN PUSH-UP OVER WIRES  \u00b7  SQUAT UNDER BEAMS"
+  },
+  {
+    "chapter": 8,
+    "file": "assets/video/transitions/ch8.mp4",
+    "width": 800,
+    "height": 600,
+    "duration": 2.6,
+    "size_kb": 850.2,
+    "title": "MAINFRAME SHOWDOWN",
+    "motion": "PUNCH BOLTS \u00b7 UPPERCUT ARMOR \u00b7 ARMS UP CURE SURGE"
+  },
+  {
+    "chapter": 9,
+    "file": "assets/video/transitions/ch9.mp4",
+    "width": 800,
+    "height": 600,
+    "duration": 2.6,
+    "size_kb": 813.1,
+    "title": "RESONANCE SANCTUARY",
+    "motion": "SLOW DEEP BREATHS  \u00b7  5x STEADY HARMONIC AUM CHANT"
+  }
+]

@@ -652,6 +652,176 @@
         return lines;
     }
 
+    // ---- Seamless Arcane -> 16-Bit Stage Transition Video Player ----
+    function transitionVideoPath(chapterNum) {
+        return `assets/video/transitions/ch${chapterNum}.mp4`;
+    }
+
+    const TransitionPlayer = {
+        active: false,
+        _onDone: null,
+        _watchdog: null,
+        _fadeTimer: null,
+        _volSync: null,
+        _preloadedSrc: null,
+
+        preload(chapterNum) {
+            if (typeof document === 'undefined' || !chapterNum) return;
+            const vid = document.getElementById('story-transition-video');
+            if (!vid) return;
+            const src = transitionVideoPath(chapterNum);
+            if (this._preloadedSrc === src) return;
+            this._preloadedSrc = src;
+            try {
+                vid.src = src;
+                vid.load();
+            } catch (_) {}
+        },
+
+        play(chapterNum, onDone) {
+            if (typeof document === 'undefined') {
+                if (typeof onDone === 'function') onDone();
+                return;
+            }
+            const overlay = document.getElementById('story-transition');
+            const vid = document.getElementById('story-transition-video');
+            if (!overlay || !vid || !chapterNum) {
+                if (typeof onDone === 'function') onDone();
+                return;
+            }
+
+            this.stop();
+            this.active = true;
+            this._onDone = onDone;
+
+            const src = transitionVideoPath(chapterNum);
+            if (this._preloadedSrc !== src) {
+                this._preloadedSrc = src;
+                vid.src = src;
+            }
+
+            const syncAudio = () => {
+                if (typeof audio !== 'undefined') {
+                    vid.muted = !!audio.muted;
+                    if (typeof audio.masterVolume === 'number') vid.volume = audio.masterVolume;
+                } else {
+                    vid.muted = false;
+                    vid.volume = 0.85;
+                }
+            };
+            syncAudio();
+
+            overlay.classList.remove('fading');
+            overlay.classList.add('active');
+            overlay.setAttribute('aria-hidden', 'false');
+            const keepParentFocus = () => {
+                if (typeof document === 'undefined' || !this.active) return;
+                if (document.activeElement && document.activeElement.tagName === 'IFRAME') {
+                    try { document.activeElement.blur(); } catch (_) {}
+                }
+                const skipBtn = overlay.querySelector('button');
+                if (skipBtn && document.activeElement !== skipBtn) {
+                    try { skipBtn.focus({ preventScroll: true }); } catch (_) {}
+                }
+            };
+            keepParentFocus();
+
+            const doneOnce = () => this.finish();
+            vid.onended = () => {
+                if (!this.active) return;
+                const frame = document.getElementById('game-frame');
+                if (frame && frame.dataset.loaded !== '1') {
+                    const release = () => { if (this.active) this.finish(); };
+                    frame.addEventListener('load', () => setTimeout(release, 140), { once: true });
+                    setTimeout(release, 900);
+                } else {
+                    this.finish();
+                }
+            };
+            vid.onerror = doneOnce;
+
+            try { vid.currentTime = 0; } catch (_) {}
+            this._volSync = setInterval(() => {
+                syncAudio();
+                keepParentFocus();
+            }, 180);
+            // Safety watchdog so a blocked codec or stalled decode never hangs gameplay
+            this._watchdog = setTimeout(doneOnce, 4600);
+
+            try {
+                const p = vid.play();
+                if (p && typeof p.catch === 'function') {
+                    p.catch(() => {
+                        if (!this.active) return;
+                        vid.muted = true;
+                        const p2 = vid.play();
+                        if (p2 && typeof p2.catch === 'function') {
+                            p2.catch(() => doneOnce());
+                        }
+                    });
+                }
+            } catch (_) {
+                doneOnce();
+            }
+        },
+
+        skip() {
+            if (!this.active) return;
+            this.finish();
+        },
+
+        finish() {
+            if (!this.active) return;
+            const cb = this._onDone;
+            this.active = false;
+            this._onDone = null;
+            this._clearTimers();
+
+            const overlay = typeof document !== 'undefined' ? document.getElementById('story-transition') : null;
+            const vid = typeof document !== 'undefined' ? document.getElementById('story-transition-video') : null;
+            if (vid) {
+                vid.onended = null;
+                vid.onerror = null;
+                try { vid.pause(); } catch (_) {}
+            }
+
+            // Wake live Phaser game right as the final 100% pure 16-bit frame dissolves away
+            if (typeof cb === 'function') cb();
+
+            if (overlay) {
+                overlay.classList.add('fading');
+                this._fadeTimer = setTimeout(() => {
+                    overlay.classList.remove('active', 'fading');
+                    overlay.setAttribute('aria-hidden', 'true');
+                }, 250);
+            }
+        },
+
+        _clearTimers() {
+            if (this._watchdog) { clearTimeout(this._watchdog); this._watchdog = null; }
+            if (this._fadeTimer) { clearTimeout(this._fadeTimer); this._fadeTimer = null; }
+            if (this._volSync) { clearInterval(this._volSync); this._volSync = null; }
+        },
+
+        stop() {
+            this.active = false;
+            this._onDone = null;
+            this._clearTimers();
+            if (typeof document === 'undefined') return;
+            const overlay = document.getElementById('story-transition');
+            const vid = document.getElementById('story-transition-video');
+            if (vid) {
+                vid.onended = null;
+                vid.onerror = null;
+                try { vid.pause(); } catch (_) {}
+            }
+            if (overlay) {
+                overlay.classList.remove('active', 'fading');
+                overlay.setAttribute('aria-hidden', 'true');
+            }
+        }
+    };
+
     // ---- Story Campaign Runner ----
     const StoryMode = {
         active: false,
@@ -687,6 +857,7 @@
             if (nextBtn) nextBtn.style.display = 'inline-flex';
 
             if (idx === 0) {
+                TransitionPlayer.preload(1);
                 CutscenePlayer.play(STORY_CAMPAIGN.prologue, () => this._runChapter(0));
             } else {
                 this._runChapter(idx);
@@ -700,10 +871,14 @@
 
             this.chapterIndex = idx;
             this._clearChapterTimers();
+            TransitionPlayer.stop();
 
             if (typeof setGameDesiredPaused === 'function') setGameDesiredPaused(true);
             const hud = document.getElementById('circuit-hud');
             if (hud) hud.classList.remove('active');
+
+            // Preload this chapter's Reality Shift transition MP4 while the intro cutscene plays
+            TransitionPlayer.preload(ch.num);
 
             CutscenePlayer.play(ch.intro, () => {
                 if (!this.active) return;
@@ -740,11 +915,29 @@
                 }
             };
 
-            launchMVP(ch.file, { countdownSec: 2, onCountdownDone: onReady });
-            if (typeof WorkoutSession !== 'undefined') WorkoutSession.countGame();
+            const hasTransitionEl = typeof document !== 'undefined' && !!document.getElementById('story-transition-video');
+            if (hasTransitionEl) {
+                // Boot Phaser game silently underneath while the 2.6s Reality Shift MP4 morphs Arcane -> 16-Bit!
+                launchMVP(ch.file, { deferStart: true });
+                if (typeof WorkoutSession !== 'undefined') WorkoutSession.countGame();
 
-            const titleEl = document.getElementById('hud-title');
-            if (titleEl) titleEl.innerHTML = `<span style="color:var(--accent-amber)">CH ${ch.num}/9</span> &middot; ${ch.title.toUpperCase()}`;
+                const titleEl = document.getElementById('hud-title');
+                if (titleEl) titleEl.innerHTML = `<span style="color:var(--accent-amber)">CH ${ch.num}/9</span> &middot; ${ch.title.toUpperCase()}`;
+
+                TransitionPlayer.play(ch.num, () => {
+                    if (!this.active) return;
+                    if (typeof GameAudio !== 'undefined') GameAudio.start(ch.file);
+                    if (typeof setGameDesiredPaused === 'function') setGameDesiredPaused(false);
+                    if (typeof focusGameFrame === 'function') focusGameFrame();
+                    onReady();
+                });
+            } else {
+                launchMVP(ch.file, { countdownSec: 2, onCountdownDone: onReady });
+                if (typeof WorkoutSession !== 'undefined') WorkoutSession.countGame();
+
+                const titleEl = document.getElementById('hud-title');
+                if (titleEl) titleEl.innerHTML = `<span style="color:var(--accent-amber)">CH ${ch.num}/9</span> &middot; ${ch.title.toUpperCase()}`;
+            }
         },
 
         completeCurrentChapter() {
@@ -815,6 +1008,7 @@
         stop() {
             this._clearChapterTimers();
             CutscenePlayer.stop();
+            TransitionPlayer.stop();
             this.active = false;
             this._paused = false;
             const hud = document.getElementById('circuit-hud');
@@ -824,9 +1018,17 @@
         }
     };
 
-    // Keyboard shortcut for advancing cutscenes with Space
+    // Keyboard shortcut for advancing cutscenes or skipping stage transition videos with Space
     if (typeof window !== 'undefined' && window.addEventListener) {
         window.addEventListener('keydown', (e) => {
+            if (TransitionPlayer.active) {
+                if (e.code === 'Space' || e.code === 'Enter') {
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    TransitionPlayer.skip();
+                }
+                return;
+            }
             if (!CutscenePlayer.active) return;
             if (e.code === 'Space' || e.code === 'Enter') {
                 e.preventDefault();
@@ -842,10 +1044,12 @@
     const StoryEngine = {
         loadProgress, saveProgress, unlockChapter,
         getCutsceneStyle, setCutsceneStyle, toggleCutsceneStyle,
+        transitionVideoPath, TransitionPlayer,
         CutscenePlayer, StoryMode
     };
     root.StoryEngine = StoryEngine;
     root.StoryMode = StoryMode;
     root.CutscenePlayer = CutscenePlayer;
+    root.TransitionPlayer = TransitionPlayer;
     if (typeof module !== 'undefined' && module.exports) module.exports = StoryEngine;
 })(typeof window !== 'undefined' ? window : globalThis);

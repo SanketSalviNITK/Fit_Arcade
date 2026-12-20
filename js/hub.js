@@ -352,6 +352,10 @@ function setGameDesiredPaused(paused) {
 }
 
 function focusGameFrame() {
+    if ((typeof CutscenePlayer !== 'undefined' && CutscenePlayer.active) ||
+        (typeof TransitionPlayer !== 'undefined' && TransitionPlayer.active)) {
+        return;
+    }
     try {
         const frame = document.getElementById('game-frame');
         if (frame && frame.contentWindow) frame.contentWindow.focus();
@@ -548,21 +552,28 @@ function launchMVP(filename, opts) {
         WorkoutSession.countGame();
     }
 
-    const countdownSec = (opts && typeof opts.countdownSec === 'number')
-        ? opts.countdownSec
-        : (window.KEYBOARD_MODE ? 2 : 3);
-    setGameDesiredPaused(countdownSec > 0);
+    const deferStart = !!(opts && opts.deferStart);
+    const countdownSec = deferStart
+        ? 0
+        : ((opts && typeof opts.countdownSec === 'number')
+            ? opts.countdownSec
+            : (window.KEYBOARD_MODE ? 2 : 3));
+    setGameDesiredPaused(deferStart || countdownSec > 0);
 
     const frame = document.getElementById('game-frame');
+    frame.dataset.loaded = '0';
+    frame.addEventListener('load', () => { frame.dataset.loaded = '1'; }, { once: true });
     frame.src = filename;
 
     if (typeof motionBus !== 'undefined') motionBus.attachFrame(frame);
-    if (typeof GameAudio !== 'undefined') GameAudio.start(filename);
+    if (!deferStart && typeof GameAudio !== 'undefined') GameAudio.start(filename);
     if (window.__researchOn && typeof DataLogger !== 'undefined') DataLogger.start({ game: filename });
     MotionHUD.start();
     if (typeof DifficultyController !== 'undefined') DifficultyController.start();
 
-    startStepBackCountdown(countdownSec, opts && opts.onCountdownDone);
+    if (!deferStart) {
+        startStepBackCountdown(countdownSec, opts && opts.onCountdownDone);
+    }
 }
 
 function quitMVP() {

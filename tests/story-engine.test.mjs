@@ -80,3 +80,24 @@ test('StoryEngine cutscene style defaults to cinematic and persists retro toggle
     assert.equal(E.getCutsceneStyle(fakeLS), 'retro');
     assert.equal(E.setCutsceneStyle('cinematic', fakeLS), 'cinematic');
 });
+
+test('all 9 chapter Reality Shift transition MP4s and manifest exist and resolve via TransitionPlayer', () => {
+    const { get } = loadScripts(['js/story-data.js', 'js/story-engine.js']);
+    const campaign = get('STORY_CAMPAIGN');
+    const E = get('StoryEngine');
+
+    assert.ok(fs.existsSync('assets/video/transitions/manifest.json'));
+    const manifest = JSON.parse(fs.readFileSync('assets/video/transitions/manifest.json', 'utf8'));
+    assert.equal(manifest.length, 9);
+
+    for (const ch of campaign.chapters) {
+        const mp4 = E.transitionVideoPath(ch.num);
+        assert.ok(fs.existsSync(mp4), `missing transition video: ${mp4}`);
+        assert.ok(fs.statSync(mp4).size > 100_000, `transition video unexpectedly tiny: ${mp4}`);
+    }
+
+    // Without DOM (Node test env), TransitionPlayer.play invokes onDone gracefully without throwing
+    let called = false;
+    E.TransitionPlayer.play(1, () => { called = true; });
+    assert.equal(called, true);
+});

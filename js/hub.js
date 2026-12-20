@@ -715,6 +715,7 @@ function quitMVP() {
     if (typeof renderStoryHubState === 'function') renderStoryHubState();
     if (typeof renderProgress === 'function') renderProgress();
     if (typeof renderEngagementHub === 'function') renderEngagementHub();
+    if (typeof renderProfileHeader === 'function') renderProfileHeader();
     if (typeof renderPlan === 'function') renderPlan();
     if (typeof renderRhythmToggle === 'function') renderRhythmToggle();
 })();
@@ -1135,4 +1136,220 @@ function exportWorkoutsJSON() {
         history: Store.getHistory()
     };
     _downloadBlob(JSON.stringify(payload, null, 2), 'application/json', 'fit-arcade-backup.json');
+}
+
+// ---- Sign Up / Log In & Personalized Player Profile UI ----
+let _selectedSignupAvatar = 'nova_arcane';
+let _selectedEditAvatar = 'nova_arcane';
+
+function renderAvatarGrid(hostId, selectedId, onPickFnName) {
+    const host = document.getElementById(hostId);
+    if (!host || typeof AuthProfile === 'undefined') return;
+    host.innerHTML = AuthProfile.AVATARS.map(a => `
+        <button type="button" class="avatar-opt ${a.id === selectedId ? 'active' : ''}" onclick="${onPickFnName}('${a.id}')" title="${a.label}">
+            <img src="${a.img}" alt="${a.label}" />
+            <span>${a.label}</span>
+        </button>
+    `).join('');
+}
+
+function pickSignupAvatar(id) {
+    _selectedSignupAvatar = id;
+    renderAvatarGrid('signup-avatar-grid', id, 'pickSignupAvatar');
+}
+
+function pickEditAvatar(id) {
+    _selectedEditAvatar = id;
+    renderAvatarGrid('edit-avatar-grid', id, 'pickEditAvatar');
+}
+
+function populateGoalSelect(elId, current) {
+    const el = document.getElementById(elId);
+    if (!el || typeof AuthProfile === 'undefined') return;
+    el.innerHTML = AuthProfile.GOALS.map(g => `<option value="${g}" ${g === current ? 'selected' : ''}>${g}</option>`).join('');
+}
+
+function renderProfileHeader() {
+    if (typeof AuthProfile === 'undefined') return;
+    const sess = AuthProfile.getSession();
+    const btn = document.getElementById('btn-profile-open');
+    const avImg = document.getElementById('hdr-profile-avatar');
+    const lbl = document.getElementById('hdr-profile-label');
+    const recHead = document.getElementById('prog-player-heading');
+
+    if (sess) {
+        const av = AuthProfile.getAvatarSpec(sess.avatar);
+        const lvl = (typeof Store !== 'undefined') ? levelInfo(Store.getProgress().xp || 0).level : 1;
+        if (avImg) { avImg.src = av.img; avImg.style.display = 'inline-block'; }
+        if (lbl) lbl.innerText = `@${sess.username} · LVL ${lvl}`;
+        if (btn) btn.classList.add('signed-in');
+        if (recHead) recHead.innerText = `${sess.nickname.toUpperCase()} · @${sess.username}`;
+    } else {
+        if (avImg) avImg.style.display = 'none';
+        if (lbl) lbl.innerText = 'SIGN IN';
+        if (btn) btn.classList.remove('signed-in');
+        if (recHead) recHead.innerText = 'PLAYER RECORD';
+    }
+}
+
+function switchAuthTab(tab) {
+    document.querySelectorAll('[data-auth-tab]').forEach(b => b.classList.toggle('active', b.dataset.authTab === tab));
+    const lf = document.getElementById('auth-login-form');
+    const sf = document.getElementById('auth-signup-form');
+    const err = document.getElementById('auth-error-msg');
+    if (lf) lf.style.display = tab === 'login' ? 'flex' : 'none';
+    if (sf) sf.style.display = tab === 'signup' ? 'flex' : 'none';
+    if (err) err.style.display = 'none';
+}
+
+function openProfileModal(defaultTab) {
+    if (typeof AuthProfile === 'undefined') return;
+    const sess = AuthProfile.getSession();
+    const authView = document.getElementById('prof-auth-view');
+    const signedView = document.getElementById('prof-signed-view');
+    const modal = document.getElementById('profile-modal');
+
+    if (sess) {
+        if (authView) authView.style.display = 'none';
+        if (signedView) signedView.style.display = 'flex';
+        renderSignedProfileView(sess);
+    } else {
+        if (authView) authView.style.display = 'flex';
+        if (signedView) signedView.style.display = 'none';
+        populateGoalSelect('signup-goal', AuthProfile.GOALS[0]);
+        renderAvatarGrid('signup-avatar-grid', _selectedSignupAvatar, 'pickSignupAvatar');
+        const badge = document.getElementById('auth-backend-badge');
+        const sheetsOn = typeof SheetsBackend !== 'undefined' && SheetsBackend.isConfigured();
+        if (badge) {
+            badge.classList.toggle('cloud', sheetsOn);
+            badge.innerText = sheetsOn
+                ? '✓ Google Sheets Connected — accounts sync live across all devices & Global Leaderboard'
+                : 'Local Device Account · Connect Google Sheets in Settings anytime for cross-device cloud login';
+        }
+        switchAuthTab(defaultTab || 'login');
+    }
+
+    if (modal) modal.classList.add('active');
+    if (typeof audio !== 'undefined') audio.playClick();
+}
+
+function closeProfileModal() {
+    const modal = document.getElementById('profile-modal');
+    if (modal) modal.classList.remove('active');
+}
+
+function renderSignedProfileView(sess) {
+    const av = AuthProfile.getAvatarSpec(sess.avatar);
+    const prog = (typeof Store !== 'undefined') ? Store.getProgress() : {};
+    const lvl = (typeof levelInfo === 'function') ? levelInfo(prog.xp || 0).level : 1;
+    const story = (typeof StoryEngine !== 'undefined') ? StoryEngine.loadProgress() : {};
+    const achCount = (typeof Engagement !== 'undefined') ? Object.keys(Engagement.loadAchievements()).length : 0;
+
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.innerText = v; };
+    const img = document.getElementById('prof-avatar-img');
+    if (img) img.src = av.img;
+    set('prof-display-name', sess.nickname || sess.username);
+    set('prof-handle', '@' + sess.username);
+    set('prof-goal-pill', sess.goal || 'Full-Body Fitness');
+    set('prof-sync-pill', sess.mode === 'sheets' ? 'GOOGLE SHEETS SYNC ✓' : 'LOCAL ACCOUNT');
+    set('prof-id-line', `SYNC ID: ${sess.playerId}${sess.participantId ? ' · STUDY ID: ' + sess.participantId : ''}`);
+
+    const strip = document.getElementById('prof-stats-strip');
+    if (strip) {
+        const chCleared = story.completed ? 9 : (story.completedChapters || []).length;
+        strip.innerHTML = [
+            { v: `LVL ${lvl}`, l: `${prog.xp || 0} XP` },
+            { v: `${prog.streak || 0}d`, l: 'STREAK' },
+            { v: `${chCleared}/9`, l: 'STORY CH' },
+            { v: `${achCount}/12`, l: 'TROPHIES' }
+        ].map(x => `<div class="an-kpi"><span>${x.v}</span><label>${x.l}</label></div>`).join('');
+    }
+
+    const nickIn = document.getElementById('edit-prof-nick');
+    const partIn = document.getElementById('edit-prof-partid');
+    if (nickIn) nickIn.value = sess.nickname || '';
+    if (partIn) partIn.value = sess.participantId || '';
+    populateGoalSelect('edit-prof-goal', sess.goal);
+    _selectedEditAvatar = sess.avatar || 'nova_arcane';
+    renderAvatarGrid('edit-avatar-grid', _selectedEditAvatar, 'pickEditAvatar');
+
+    // Fetch live Global Rank chip when Google Sheets is configured
+    const rankPill = document.getElementById('prof-rank-pill');
+    if (rankPill) rankPill.style.display = 'none';
+    if (typeof SheetsBackend !== 'undefined' && SheetsBackend.isConfigured() && rankPill) {
+        SheetsBackend.fetchLeaderboard('all', 50).then(res => {
+            if (!res.ok || !res.entries) return;
+            const idx = res.entries.findIndex(e => String(e.nickname).toLowerCase() === String(sess.nickname).toLowerCase());
+            if (idx >= 0) {
+                rankPill.innerText = `GLOBAL RANK #${idx + 1}`;
+                rankPill.style.display = 'inline-flex';
+            }
+        }).catch(() => {});
+    }
+}
+
+function showAuthError(msg) {
+    const el = document.getElementById('auth-error-msg');
+    if (!el) return;
+    el.className = 'sheets-status-msg err';
+    el.innerText = msg;
+    el.style.display = 'block';
+}
+
+async function handleAuthLogin(e) {
+    e.preventDefault();
+    const u = document.getElementById('login-username')?.value || '';
+    const p = document.getElementById('login-password')?.value || '';
+    const res = await AuthProfile.logIn(u, p);
+    if (!res.ok) { showAuthError(res.error); return; }
+    renderProfileHeader();
+    if (typeof renderProgress === 'function') renderProgress();
+    if (typeof renderGameGrid === 'function') renderGameGrid();
+    if (typeof renderStoryHubState === 'function') renderStoryHubState();
+    if (typeof renderEngagementHub === 'function') renderEngagementHub();
+    if (typeof renderSheetsStatus === 'function') renderSheetsStatus();
+    if (typeof Engagement !== 'undefined') Engagement.showToast(`Welcome back, ${res.session.nickname}!`, `Signed in as @${res.session.username}`, '👋');
+    openProfileModal();
+}
+
+async function handleAuthSignup(e) {
+    e.preventDefault();
+    const res = await AuthProfile.signUp({
+        username: document.getElementById('signup-username')?.value || '',
+        nickname: document.getElementById('signup-nickname')?.value || '',
+        password: document.getElementById('signup-password')?.value || '',
+        goal: document.getElementById('signup-goal')?.value || '',
+        participantId: document.getElementById('signup-partid')?.value || '',
+        avatar: _selectedSignupAvatar
+    });
+    if (!res.ok) { showAuthError(res.error); return; }
+    renderProfileHeader();
+    if (typeof renderSheetsStatus === 'function') renderSheetsStatus();
+    if (typeof Engagement !== 'undefined') Engagement.showToast(`Account Created!`, `Welcome to FIT-ARCADE, ${res.session.nickname}`, '⚡');
+    openProfileModal();
+}
+
+async function saveProfileEdits() {
+    const res = await AuthProfile.updateProfile({
+        nickname: document.getElementById('edit-prof-nick')?.value || '',
+        goal: document.getElementById('edit-prof-goal')?.value || '',
+        participantId: document.getElementById('edit-prof-partid')?.value || '',
+        avatar: _selectedEditAvatar
+    });
+    const msg = document.getElementById('prof-save-msg');
+    if (res.ok) {
+        renderProfileHeader();
+        renderSignedProfileView(res.session);
+        if (typeof renderSheetsStatus === 'function') renderSheetsStatus();
+        if (msg) { msg.className = 'sheets-status-msg ok'; msg.innerText = '✓ Profile saved & synced.'; msg.style.display = 'block'; }
+    } else if (msg) {
+        msg.className = 'sheets-status-msg err'; msg.innerText = res.error; msg.style.display = 'block';
+    }
+}
+
+function handleSignOut() {
+    AuthProfile.signOut();
+    renderProfileHeader();
+    closeProfileModal();
+    if (typeof Engagement !== 'undefined') Engagement.showToast('Signed Out', 'Switched back to Guest mode', '🔓');
 }

@@ -49,6 +49,10 @@
         </div>
 
         <div class="header-actions">
+            <button id="btn-profile-open" type="button" class="btn-ghost profile-pill-btn" title="Sign In / Player Profile" onclick="openProfileModal()">
+                <img id="hdr-profile-avatar" class="hdr-profile-avatar" src="assets/story/cinematic/portrait_nova_arcane.jpg" alt="" style="display:none" />
+                <span id="hdr-profile-label">SIGN IN</span>
+            </button>
             <button id="btn-leaderboard-open" type="button" class="btn-ghost" title="Global Arcade Leaderboard (Google Sheets)" onclick="openLeaderboardModal()">
                 <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>
@@ -346,7 +350,7 @@
                 <!-- Compact Player Progress Card -->
                 <div class="arcade-panel progress-card">
                     <div class="panel-header">
-                        <span>PLAYER RECORD</span>
+                        <span id="prog-player-heading">PLAYER RECORD</span>
                         <span id="prog-streak" class="prog-streak">NO STREAK YET</span>
                     </div>
                     <div class="prog-level-row">
@@ -825,6 +829,128 @@
         </div>
     </div>
 
+    <!-- Sign Up / Log In & Personalized Player Profile Modal -->
+    <div id="profile-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="prof-modal-title">
+        <div class="arcade-panel profile-modal-panel">
+            <div class="panel-header">
+                <span id="prof-modal-title">PLAYER ACCOUNT &amp; PROFILE</span>
+                <button type="button" class="btn-ghost danger" onclick="closeProfileModal()">CLOSE</button>
+            </div>
+
+            <!-- View A: Signed Out (Log In / Create Account) -->
+            <div id="prof-auth-view" class="prof-view">
+                <div class="an-tabs" role="tablist">
+                    <button type="button" class="an-tab active" data-auth-tab="login" onclick="switchAuthTab('login')">LOG IN</button>
+                    <button type="button" class="an-tab" data-auth-tab="signup" onclick="switchAuthTab('signup')">CREATE ACCOUNT</button>
+                </div>
+
+                <div id="auth-backend-badge" class="auth-backend-badge">
+                    Local Device Account · Connect Google Sheets in Settings for cross-device cloud login
+                </div>
+
+                <form id="auth-login-form" class="auth-form" onsubmit="handleAuthLogin(event)">
+                    <label class="auth-field">
+                        <span>USERNAME</span>
+                        <input id="login-username" type="text" class="neon-number full" autocomplete="username" placeholder="e.g. sanket" required>
+                    </label>
+                    <label class="auth-field">
+                        <span>PASSWORD / PIN (4+ chars)</span>
+                        <input id="login-password" type="password" class="neon-number full" autocomplete="current-password" placeholder="••••" required>
+                    </label>
+                    <button type="submit" class="btn-arcade yellow full">LOG IN &amp; LOAD DASHBOARD</button>
+                </form>
+
+                <form id="auth-signup-form" class="auth-form" style="display: none;" onsubmit="handleAuthSignup(event)">
+                    <div class="auth-grid-2">
+                        <label class="auth-field">
+                            <span>USERNAME (unique)</span>
+                            <input id="signup-username" type="text" class="neon-number full" autocomplete="username" placeholder="e.g. sanket_fit" required>
+                        </label>
+                        <label class="auth-field">
+                            <span>DISPLAY NAME</span>
+                            <input id="signup-nickname" type="text" class="neon-number full" placeholder="e.g. Sanket" maxlength="32">
+                        </label>
+                    </div>
+                    <div class="auth-grid-2">
+                        <label class="auth-field">
+                            <span>PASSWORD / PIN (4+ chars)</span>
+                            <input id="signup-password" type="password" class="neon-number full" autocomplete="new-password" placeholder="••••" required>
+                        </label>
+                        <label class="auth-field">
+                            <span>FITNESS GOAL</span>
+                            <select id="signup-goal" class="neon-number select-field full"></select>
+                        </label>
+                    </div>
+                    <label class="auth-field">
+                        <span>RESEARCH PARTICIPANT ID <span class="muted">(optional — lab studies)</span></span>
+                        <input id="signup-partid" type="text" class="neon-number full" placeholder="e.g. P01">
+                    </label>
+                    <div class="auth-field">
+                        <span>CHOOSE AVATAR</span>
+                        <div id="signup-avatar-grid" class="avatar-picker-grid"></div>
+                    </div>
+                    <button type="submit" class="btn-arcade yellow full">CREATE ACCOUNT &amp; SYNC</button>
+                </form>
+
+                <div id="auth-error-msg" class="sheets-status-msg" style="display: none;"></div>
+                <div class="auth-guest-row">
+                    <span class="muted">Passphrases are SHA-256 salted before leaving your browser.</span>
+                    <button type="button" class="btn-ghost" onclick="closeProfileModal()">CONTINUE AS GUEST</button>
+                </div>
+            </div>
+
+            <!-- View B: Signed In (Personalized Player Profile Card) -->
+            <div id="prof-signed-view" class="prof-view" style="display: none;">
+                <div class="prof-hero-card">
+                    <img id="prof-avatar-img" class="prof-hero-avatar" src="assets/story/cinematic/portrait_nova_arcane.jpg" alt="Avatar" />
+                    <div class="prof-hero-meta">
+                        <div class="prof-hero-name-row">
+                            <h3 id="prof-display-name" class="prof-hero-name">NOVA PLAYER</h3>
+                            <span id="prof-handle" class="prof-handle">@nova</span>
+                        </div>
+                        <div class="prof-hero-pills">
+                            <span id="prof-goal-pill" class="brief-muscle-pill">Full-Body Fitness</span>
+                            <span id="prof-sync-pill" class="brief-muscle-pill">LOCAL PROFILE</span>
+                            <span id="prof-rank-pill" class="brief-muscle-pill" style="display:none">RANK #--</span>
+                        </div>
+                        <div id="prof-id-line" class="prof-id-line">SYNC ID: FA-XXXXXX</div>
+                    </div>
+                </div>
+
+                <div id="prof-stats-strip" class="an-kpi-row"></div>
+
+                <div class="prof-edit-box">
+                    <div class="an-chart-head">PERSONALIZE PROFILE</div>
+                    <div class="auth-grid-2">
+                        <label class="auth-field">
+                            <span>DISPLAY NAME</span>
+                            <input id="edit-prof-nick" type="text" class="neon-number full" maxlength="32">
+                        </label>
+                        <label class="auth-field">
+                            <span>FITNESS GOAL</span>
+                            <select id="edit-prof-goal" class="neon-number select-field full"></select>
+                        </label>
+                    </div>
+                    <label class="auth-field">
+                        <span>PARTICIPANT ID <span class="muted">(optional)</span></span>
+                        <input id="edit-prof-partid" type="text" class="neon-number full" maxlength="48">
+                    </label>
+                    <div class="auth-field">
+                        <span>AVATAR</span>
+                        <div id="edit-avatar-grid" class="avatar-picker-grid"></div>
+                    </div>
+                    <div class="prof-action-row">
+                        <button type="button" class="btn-arcade yellow compact" onclick="saveProfileEdits()">SAVE &amp; SYNC</button>
+                        <button type="button" class="btn-ghost" onclick="closeProfileModal(); openAnalyticsModal('stats');">ANALYTICS</button>
+                        <button type="button" class="btn-ghost" onclick="closeProfileModal(); openLeaderboardModal();">LEADERBOARD</button>
+                        <button type="button" class="btn-ghost danger" onclick="handleSignOut()">SIGN OUT</button>
+                    </div>
+                    <div id="prof-save-msg" class="sheets-status-msg" style="display: none;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Live Achievement & Daily Challenge Toast Stack -->
     <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
@@ -838,6 +964,7 @@
     <script src="js/store.js"></script>
     <script src="js/sheets-backend.js"></script>
     <script src="js/engagement.js"></script>
+    <script src="js/auth-profile.js"></script>
     <script src="js/hero-sprites.js"></script>
     <script src="js/move-demo.js"></script>
     <script src="js/game-audio.js"></script>

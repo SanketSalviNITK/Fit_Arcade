@@ -19,7 +19,8 @@ var APP_TOKEN = '';
 var SCHEMAS = {
   Players: [
     'playerId', 'nickname', 'participantId', 'age', 'restHR', 'fitnessLevel',
-    'xp', 'level', 'streak', 'storyUnlocked', 'storyCompleted', 'storyStarsJson', 'updatedAt'
+    'xp', 'level', 'streak', 'storyUnlocked', 'storyCompleted', 'storyStarsJson', 'updatedAt',
+    'username', 'passHash', 'avatar', 'goal', 'achievementsJson'
   ],
   Workouts: [
     'timestamp', 'playerId', 'nickname', 'participantId', 'mode', 'program',
@@ -133,6 +134,8 @@ function doPost(e) {
 function _handleMutation(item) {
   if (!item || typeof item !== 'object') return null;
   var action = String(item.action || '');
+  if (action === 'signup') return _signupPlayer(item);
+  if (action === 'login') return _loginPlayer(item);
   if (action === 'sync_profile') return _upsertPlayer(item);
   if (action === 'upsert_score') return _upsertScore(item);
   if (action === 'log_telemetry') return _appendTelemetry(item);
@@ -145,6 +148,68 @@ function _handleMutation(item) {
     return w;
   }
   return { ignored: action };
+}
+
+function _cleanUsername(u) {
+  return String(u || '').trim().toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 20);
+}
+
+function _signupPlayer(d) {
+  var uname = _cleanUsername(d.username);
+  var ph = String(d.passHash || '').trim().toLowerCase();
+  if (uname.length < 3) throw new Error('Username must be at least 3 characters (letters, numbers, _).');
+  if (!/^[a-f0-9]{64}$/.test(ph)) throw new Error('Invalid password hash.');
+
+  var sh = _getSheet('Players');
+  var rows = sh.getDataRange().getValues();
+  for (var r = 1; r < rows.length; r++) {
+    if (_cleanUsername(rows[r][13]) === uname) {
+      throw new Error('Username "' + uname + '" is already taken.');
+    }
+  }
+
+  var pid = _safeStr(d.playerId || ('FA-' + Utilities.getUuid().slice(0, 6).toUpperCase()), 64);
+  var now = new Date().toISOString();
+  var newRow = [
+    pid,
+    _safeStr(d.nickname || uname, 32),
+    _safeStr(d.participantId || '', 48),
+    _safeNum(d.age != null ? d.age : 30, 10, 99),
+    _safeNum(d.restHR != null ? d.restHR : 65, 35, 110),
+    _safeStr(d.fitnessLevel || 'intermediate', 24),
+    _safeNum(d.xp, 0, 1e9),
+    _safeNum(d.level != null ? d.level : 1, 1, 999),
+    _safeNum(d.streak, 0, 9999),
+    _safeNum(d.storyUnlocked, 0, 9),
+    Boolean(d.storyCompleted),
+    _safeStr(d.storyStarsJson || '{}', 240),
+    now,
+    uname,
+    ph,
+    _safeStr(d.avatar || 'nova_arcane', 32),
+    _safeStr(d.goal || 'Full-Body Fitness', 48),
+    _safeStr(d.achievementsJson || '{}', 800)
+  ];
+  sh.appendRow(newRow);
+  return _readProfile(pid);
+}
+
+function _loginPlayer(d) {
+  var uname = _cleanUsername(d.username);
+  var ph = String(d.passHash || '').trim().toLowerCase();
+  if (!uname || !ph) throw new Error('Enter username and password.');
+
+  var sh = _getSheet('Players');
+  var rows = sh.getDataRange().getValues();
+  for (var r = 1; r < rows.length; r++) {
+    if (_cleanUsername(rows[r][13]) === uname) {
+      if (String(rows[r][14] || '').trim().toLowerCase() !== ph) {
+        throw new Error('Incorrect password for @' + uname + '.');
+      }
+      return _readProfile(String(rows[r][0]));
+    }
+  }
+  throw new Error('No account found for @' + uname + '.');
 }
 
 function _upsertPlayer(d) {
@@ -173,7 +238,12 @@ function _upsertPlayer(d) {
     Math.max(_safeNum(d.storyUnlocked, 0, 9), existing ? _safeNum(existing[9], 0, 9) : 0),
     Boolean(d.storyCompleted || (existing && existing[10] === true)),
     _safeStr(d.storyStarsJson || (existing && existing[11]) || '{}', 240),
-    now
+    now,
+    _cleanUsername(d.username || (existing && existing[13]) || ''),
+    String(d.passHash || (existing && existing[14]) || '').trim().toLowerCase().slice(0, 64),
+    _safeStr(d.avatar || (existing && existing[15]) || 'nova_arcane', 32),
+    _safeStr(d.goal || (existing && existing[16]) || 'Full-Body Fitness', 48),
+    _safeStr(d.achievementsJson || (existing && existing[17]) || '{}', 800)
   ];
 
   if (rowIdx > 0) sh.getRange(rowIdx, 1, 1, newRow.length).setValues([newRow]);
@@ -298,7 +368,11 @@ function _readProfile(pid) {
         age: Number(pRows[r][3]) || 30, restHR: Number(pRows[r][4]) || 65, fitnessLevel: pRows[r][5] || 'intermediate',
         xp: Number(pRows[r][6]) || 0, level: Number(pRows[r][7]) || 1, streak: Number(pRows[r][8]) || 0,
         storyUnlocked: Number(pRows[r][9]) || 0, storyCompleted: Boolean(pRows[r][10]),
-        storyStarsJson: String(pRows[r][11] || '{}'), updatedAt: pRows[r][12]
+        storyStarsJson: String(pRows[r][11] || '{}'), updatedAt: pRows[r][12],
+        username: String(pRows[r][13] || ''),
+        avatar: String(pRows[r][15] || 'nova_arcane'),
+        goal: String(pRows[r][16] || 'Full-Body Fitness'),
+        achievementsJson: String(pRows[r][17] || '{}')
       };
       break;
     }

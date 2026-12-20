@@ -100,13 +100,15 @@
         const c = cfg || loadConfig();
         const prog = (typeof Store !== 'undefined' && Store.getProgress) ? Store.getProgress() : {};
         const story = (typeof StoryEngine !== 'undefined' && StoryEngine.loadProgress) ? StoryEngine.loadProgress() : {};
+        const ach = (typeof Engagement !== 'undefined' && Engagement.loadAchievements) ? Engagement.loadAchievements() : {};
+        const auth = (typeof AuthProfile !== 'undefined' && AuthProfile.getSession) ? AuthProfile.getSession() : null;
         let bio = {};
         try { bio = JSON.parse((typeof localStorage !== 'undefined' && localStorage.getItem('fitarcade.profile')) || '{}'); } catch (_) {}
         return {
             action: 'sync_profile',
             playerId: c.playerId,
-            nickname: c.nickname,
-            participantId: c.participantId,
+            nickname: (auth && auth.nickname) || c.nickname,
+            participantId: (auth && auth.participantId !== undefined) ? auth.participantId : c.participantId,
             age: Number(bio.age) || 30,
             restHR: Number(bio.restHR) || 65,
             fitnessLevel: bio.fitness || 'intermediate',
@@ -115,7 +117,11 @@
             streak: Number(prog.streak) || 0,
             storyUnlocked: Number(story.unlocked) || 0,
             storyCompleted: !!story.completed,
-            storyStarsJson: JSON.stringify(story.stars || {})
+            storyStarsJson: JSON.stringify(story.stars || {}),
+            username: (auth && auth.username) || '',
+            avatar: (auth && auth.avatar) || 'nova_arcane',
+            goal: (auth && auth.goal) || 'Full-Body Fitness',
+            achievementsJson: JSON.stringify(ach || {})
         };
     }
 

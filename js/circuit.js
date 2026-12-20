@@ -89,24 +89,96 @@ const CIRCUIT_PRESETS = {
     }
 };
 
+const ALL_CIRCUIT_STAGES = [
+    { file: 'games/jetpack-flappy.html',      exercise: 'ARM FLAPS & BLASTS',            target: 'Shoulders / Upper Back', phase: 'WARM-UP' },
+    { file: 'games/hoverboard-alley.html',    exercise: 'CONTINUOUS LEAN CARVES',        target: 'Obliques / Balance',     phase: 'WARM-UP' },
+    { file: 'games/industrial-rope.html',     exercise: 'LAT PULLS & HIGH KNEES',        target: 'Back / Biceps / Cardio', phase: 'WARM-UP' },
+    { file: 'games/rooftop-runner.html',      exercise: 'PARKOUR HIIT',                  target: 'Legs / Full Body',       phase: 'HIIT' },
+    { file: 'games/street-brawler.html',      exercise: '5-MOVE COMBAT',                 target: 'Upper Body / Core',      phase: 'HIIT' },
+    { file: 'games/wall-climber.html',        exercise: 'WALL LEAPS & GUARD BLOCKS',     target: 'Shoulders / Plyo',       phase: 'HIIT' },
+    { file: 'games/cyber-train.html',         exercise: 'SUPERMAN THRUSTS & SQUATS',     target: 'Chest / Core / Legs',    phase: 'HIIT' },
+    { file: 'games/mainframe-boss.html',      exercise: 'VEX-9 BOSS SHOWDOWN',           target: 'Full-Body Boss',         phase: 'HIIT' },
+    { file: 'games/resonance-sanctuary.html', exercise: 'rPPG HEART RATE & 5× AUM',      target: 'Autonomic Recovery',     phase: 'COOL-DOWN' }
+];
+
+function loadCustomStageFiles() {
+    try {
+        const arr = JSON.parse(localStorage.getItem('fitarcade.customStages') || 'null');
+        if (Array.isArray(arr) && arr.length > 0) return arr;
+    } catch (_) {}
+    return ['games/jetpack-flappy.html', 'games/rooftop-runner.html', 'games/street-brawler.html', 'games/resonance-sanctuary.html'];
+}
+
+function buildCustomProgram(selectedFiles) {
+    const set = new Set(selectedFiles && selectedFiles.length ? selectedFiles : loadCustomStageFiles());
+    const phaseMeta = {
+        'WARM-UP':   { color: 'var(--success-green)',    work: 30, rest: 10, target: 0.40 },
+        'HIIT':      { color: 'var(--primary-neon-pink)', work: 38, rest: 16, target: 0.62 },
+        'COOL-DOWN': { color: 'var(--primary-cyan)',     work: 45, rest: 8,  target: 0.25 }
+    };
+    const phases = [];
+    for (const pName of ['WARM-UP', 'HIIT', 'COOL-DOWN']) {
+        const games = ALL_CIRCUIT_STAGES.filter(s => s.phase === pName && set.has(s.file));
+        if (games.length) phases.push(Object.assign({ name: pName, games }, phaseMeta[pName]));
+    }
+    return { id: 'custom', label: 'CUSTOM', name: 'CUSTOM CIRCUIT', phases };
+}
+
 let activeCircuitPreset = (() => {
     try {
         const saved = localStorage.getItem('fitarcade.circuitPreset');
-        if (saved && CIRCUIT_PRESETS[saved]) return saved;
+        if (saved === 'custom' || (saved && CIRCUIT_PRESETS[saved])) return saved;
     } catch (_) {}
     return 'full';
 })();
 
-let WORKOUT_PROGRAM = CIRCUIT_PRESETS[activeCircuitPreset];
+let WORKOUT_PROGRAM = activeCircuitPreset === 'custom' ? buildCustomProgram() : CIRCUIT_PRESETS[activeCircuitPreset];
 
 function setCircuitPreset(presetId) {
-    if (!CIRCUIT_PRESETS[presetId]) return;
-    activeCircuitPreset = presetId;
-    WORKOUT_PROGRAM = CIRCUIT_PRESETS[presetId];
-    try { localStorage.setItem('fitarcade.circuitPreset', presetId); } catch (_) {}
+    if (presetId === 'custom') {
+        activeCircuitPreset = 'custom';
+        WORKOUT_PROGRAM = buildCustomProgram();
+    } else if (CIRCUIT_PRESETS[presetId]) {
+        activeCircuitPreset = presetId;
+        WORKOUT_PROGRAM = CIRCUIT_PRESETS[presetId];
+    } else {
+        return;
+    }
+    try { localStorage.setItem('fitarcade.circuitPreset', activeCircuitPreset); } catch (_) {}
     if (typeof audio !== 'undefined') audio.playClick();
     renderCircuitPresets();
+    renderCustomStagePicker();
     renderPlan();
+}
+
+function toggleCustomStage(file, checked) {
+    const cur = new Set(loadCustomStageFiles());
+    if (checked) cur.add(file);
+    else if (cur.size > 1) cur.delete(file); // Always keep at least 1 stage
+    const list = Array.from(cur);
+    try { localStorage.setItem('fitarcade.customStages', JSON.stringify(list)); } catch (_) {}
+    activeCircuitPreset = 'custom';
+    WORKOUT_PROGRAM = buildCustomProgram(list);
+    try { localStorage.setItem('fitarcade.circuitPreset', 'custom'); } catch (_) {}
+    renderCircuitPresets();
+    renderCustomStagePicker();
+    renderPlan();
+}
+
+function renderCustomStagePicker() {
+    const box = document.getElementById('custom-stage-picker');
+    if (!box) return;
+    box.style.display = activeCircuitPreset === 'custom' ? 'grid' : 'none';
+    if (activeCircuitPreset !== 'custom') return;
+    const selected = new Set(loadCustomStageFiles());
+    box.innerHTML = ALL_CIRCUIT_STAGES.map(st => {
+        const title = (typeof GAME_META !== 'undefined' && GAME_META[st.file] && GAME_META[st.file].title) || st.exercise;
+        const on = selected.has(st.file);
+        return `<label class="stage-pick-chip ${on ? 'on' : ''}">
+            <input type="checkbox" ${on ? 'checked' : ''} onchange="toggleCustomStage('${st.file}', this.checked)">
+            <span>${title}</span>
+        </label>`;
+    }).join('');
 }
 
 function renderCircuitPresets() {
@@ -115,6 +187,7 @@ function renderCircuitPresets() {
     host.querySelectorAll('.preset-pill').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.preset === activeCircuitPreset);
     });
+    renderCustomStagePicker();
 }
 
 let circuitActive = false;

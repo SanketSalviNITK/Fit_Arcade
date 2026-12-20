@@ -131,6 +131,52 @@
             .filter(([, sc]) => Number(sc) > 0)
             .sort((a, b) => Number(b[1]) - Number(a[1]));
 
+        // Full-body muscle-group coverage distribution derived from played stages & sessions
+        const MUSCLE_MAP = {
+            'games/jetpack-flappy.html':      'Shoulders & Back',
+            'games/industrial-rope.html':     'Shoulders & Back',
+            'games/wall-climber.html':        'Shoulders & Back',
+            'games/rooftop-runner.html':      'Legs & Parkour',
+            'games/hoverboard-alley.html':    'Core & Obliques',
+            'games/cyber-train.html':         'Chest & Core',
+            'games/street-brawler.html':      'Chest & Core',
+            'games/mainframe-boss.html':      'Full-Body Boss',
+            'games/resonance-sanctuary.html': 'Breath & Recovery'
+        };
+        const BUCKET_COLORS = {
+            'Shoulders & Back':  '#00e5ff',
+            'Legs & Parkour':    '#ffb800',
+            'Chest & Core':      '#ff2a6d',
+            'Core & Obliques':   '#a855f7',
+            'Full-Body Boss':    '#ff6a00',
+            'Breath & Recovery': '#22e58b'
+        };
+        const counts = {};
+        Object.keys(BUCKET_COLORS).forEach((k) => { counts[k] = 0; });
+        for (const [file, sc] of Object.entries(bestScores || {})) {
+            if (Number(sc) > 0 && MUSCLE_MAP[file]) counts[MUSCLE_MAP[file]] += Math.max(1, Math.round(Math.log10(Number(sc) + 10)));
+        }
+        // Also weight from workout history program names when individual scores aren't recorded yet
+        for (const h of list) {
+            const p = String(h.program || '').toUpperCase();
+            if (p.includes('UPPER')) counts['Shoulders & Back'] += 2;
+            else if (p.includes('LEG') || p.includes('ROOFTOP')) counts['Legs & Parkour'] += 2;
+            else if (p.includes('ZEN') || p.includes('SANCTUARY')) counts['Breath & Recovery'] += 2;
+            else if (p.includes('STORY') || p.includes('FULL')) {
+                counts['Shoulders & Back'] += 1;
+                counts['Legs & Parkour'] += 1;
+                counts['Chest & Core'] += 1;
+                counts['Breath & Recovery'] += 1;
+            }
+        }
+        const sumBuckets = Object.values(counts).reduce((a, b) => a + b, 0);
+        const muscleCoverage = Object.entries(BUCKET_COLORS).map(([label, color]) => ({
+            label,
+            color,
+            value: counts[label],
+            pct: sumBuckets > 0 ? Math.round((counts[label] / sumBuckets) * 100) : 0
+        }));
+
         return {
             totalSessions,
             totalReps,
@@ -139,7 +185,8 @@
             meanHR,
             peakHR,
             recent,
-            topGames
+            topGames,
+            muscleCoverage
         };
     }
 

@@ -312,7 +312,9 @@
                         <button type="button" class="preset-pill" data-preset="lower" onclick="setCircuitPreset('lower')">LEGS &amp; CARDIO</button>
                         <button type="button" class="preset-pill" data-preset="desk" onclick="setCircuitPreset('desk')">DESK RESET</button>
                         <button type="button" class="preset-pill" data-preset="zen" onclick="setCircuitPreset('zen')">ZEN FLOW</button>
+                        <button type="button" class="preset-pill" data-preset="custom" onclick="setCircuitPreset('custom')">CUSTOMIZE</button>
                     </div>
+                    <div id="custom-stage-picker" class="custom-stage-picker" style="display: none;"></div>
 
                     <div class="circuit-hero-controls">
                         <div class="hero-control-group">
@@ -797,8 +799,19 @@
             <div id="an-pane-stats" class="an-pane active">
                 <div id="an-kpi-row" class="an-kpi-row"></div>
                 <div class="an-chart-card">
-                    <div class="an-chart-head">RECENT WORKOUTS — REPS &amp; CALORIES TREND</div>
+                    <div class="an-chart-bar">
+                        <span class="an-chart-head" style="margin:0">RECENT WORKOUTS TREND</span>
+                        <div class="an-metric-seg" role="group" aria-label="Chart metric">
+                            <button type="button" class="an-metric-btn active" data-an-metric="reps" onclick="setAnalyticsMetric('reps')">REPS</button>
+                            <button type="button" class="an-metric-btn" data-an-metric="kcal" onclick="setAnalyticsMetric('kcal')">KCAL</button>
+                            <button type="button" class="an-metric-btn" data-an-metric="avgHR" onclick="setAnalyticsMetric('avgHR')">AVG HR</button>
+                        </div>
+                    </div>
                     <div id="an-svg-chart" class="an-svg-chart"></div>
+                </div>
+                <div class="an-chart-card">
+                    <div class="an-chart-head">FULL-BODY MUSCLE-GROUP COVERAGE</div>
+                    <div id="an-muscle-ring" class="an-muscle-ring"></div>
                 </div>
                 <div id="an-bests-list" class="an-bests-list"></div>
                 <div class="an-export-row">

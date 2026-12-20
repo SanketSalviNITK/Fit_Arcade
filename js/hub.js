@@ -1003,6 +1003,13 @@ function switchAnalyticsTab(tab) {
     document.querySelectorAll('.an-pane').forEach(p => p.classList.toggle('active', p.id === `an-pane-${tab}`));
 }
 
+let _analyticsMetric = 'reps';
+function setAnalyticsMetric(m) {
+    _analyticsMetric = (m === 'kcal' || m === 'avgHR') ? m : 'reps';
+    document.querySelectorAll('.an-metric-btn').forEach(b => b.classList.toggle('active', b.dataset.anMetric === _analyticsMetric));
+    renderAnalyticsContent();
+}
+
 function renderAnalyticsContent() {
     if (typeof Engagement === 'undefined' || typeof Store === 'undefined') return;
     const hist = Store.getHistory();
@@ -1019,27 +1026,57 @@ function renderAnalyticsContent() {
         ].map(x => `<div class="an-kpi"><span>${x.v}</span><label>${x.l}</label></div>`).join('');
     }
 
-    // Crisp inline SVG Bar + Trend Chart of recent sessions
+    // Crisp inline SVG Trend Chart supporting REPS / KCAL / AVG HR toggle
     const chartEl = document.getElementById('an-svg-chart');
     if (chartEl) {
         if (!an.recent.length) {
-            chartEl.innerHTML = '<div class="lb-empty">Complete a workout to populate your reps &amp; calorie trend chart.</div>';
+            chartEl.innerHTML = '<div class="lb-empty">Complete a workout to populate your reps, calories &amp; heart-rate trends.</div>';
         } else {
             const W = 520, H = 138, pad = 22;
-            const maxR = Math.max(10, ...an.recent.map(r => Number(r.reps) || 0));
+            const barColor = _analyticsMetric === 'kcal' ? '#ff6a00' : (_analyticsMetric === 'avgHR' ? '#ff2a6d' : '#00e5ff');
+            const vals = an.recent.map(r => Number(r[_analyticsMetric]) || 0);
+            const maxV = Math.max(10, ...vals);
             const step = (W - pad * 2) / Math.max(1, an.recent.length);
             const bw = Math.max(12, Math.min(28, step * 0.56));
             const bars = an.recent.map((r, i) => {
-                const val = Number(r.reps) || 0;
-                const bh = Math.max(4, Math.round((val / maxR) * (H - 42)));
+                const val = vals[i];
+                const bh = Math.max(4, Math.round((val / maxV) * (H - 42)));
                 const x = Math.round(pad + i * step + (step - bw) / 2);
                 const y = H - 22 - bh;
                 const dLbl = String(r.date || '').slice(5);
-                return `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="3" fill="#00e5ff" opacity="0.82"/>
+                return `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="3" fill="${barColor}" opacity="0.86"/>
                         <text x="${x + bw / 2}" y="${y - 4}" text-anchor="middle" fill="#ffb800" font-size="9" font-family="monospace">${val}</text>
                         <text x="${x + bw / 2}" y="${H - 6}" text-anchor="middle" fill="#8b95b2" font-size="9" font-family="monospace">${dLbl}</text>`;
             }).join('');
-            chartEl.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="Recent reps chart">${bars}</svg>`;
+            chartEl.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="Recent workout trend chart">${bars}</svg>`;
+        }
+    }
+
+    // SVG Muscle-Group Coverage Donut Ring + Legend
+    const ringEl = document.getElementById('an-muscle-ring');
+    if (ringEl) {
+        const cov = (an.muscleCoverage || []).filter(c => c.value > 0);
+        if (!cov.length) {
+            ringEl.innerHTML = '<div class="lb-empty">Play stages to visualize your full-body muscle-group coverage ring.</div>';
+        } else {
+            const R = 42, C = 2 * Math.PI * R;
+            let offset = 0;
+            const segs = cov.map(c => {
+                const len = (c.pct / 100) * C;
+                const s = `<circle cx="56" cy="56" r="${R}" fill="none" stroke="${c.color}" stroke-width="13" stroke-dasharray="${len.toFixed(1)} ${(C - len).toFixed(1)}" stroke-dashoffset="${(-offset).toFixed(1)}" transform="rotate(-90 56 56)"/>`;
+                offset += len;
+                return s;
+            }).join('');
+            const legend = cov.map(c => `<div class="muscle-leg-row"><span class="muscle-dot" style="background:${c.color}"></span><span>${c.label}</span><strong>${c.pct}%</strong></div>`).join('');
+            ringEl.innerHTML = `
+                <svg viewBox="0 0 112 112" width="112" height="112" class="muscle-svg" role="img" aria-label="Muscle coverage ring">
+                    <circle cx="56" cy="56" r="${R}" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="13"/>
+                    ${segs}
+                    <text x="56" y="54" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="bold" font-family="monospace">${cov.length}/6</text>
+                    <text x="56" y="67" text-anchor="middle" fill="#8b95b2" font-size="8" font-family="monospace">ZONES</text>
+                </svg>
+                <div class="muscle-legend">${legend}</div>
+            `;
         }
     }
 

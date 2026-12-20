@@ -24,6 +24,7 @@ In accordance with JIDPS and SAGE policies for extended conference papers, we ex
 - All authors have approved the manuscript and agree with its submission to JIDPS.
 - The main manuscript (`main.tex`) and all figures (`figures/fig1–fig4`) have been thoroughly anonymized for double-blind peer review, with author details, acknowledgments, and repository URLs placed strictly in the separate Title Page (`title-page.tex`).
 - Quantitative empirical human-subjects validation of physiological rPPG accuracy remains cleanly separated for a companion biomedical study so there is zero overlap or fabricated clinical claims.
+- In keeping with standard open-science practice, a separate, brief (~900-word) software-artifact description focusing exclusively on open-source code packaging, testing, and API documentation is planned for the *Journal of Open Source Software* (JOSS); its scope, text, and figures are wholly distinct from this 17-page transdisciplinary design-and-process research article.
 - Generative-AI assistance is transparently disclosed on the Title Page in line with SAGE publication ethics.
 
 Thank you for considering our extended contribution to JIDPS.

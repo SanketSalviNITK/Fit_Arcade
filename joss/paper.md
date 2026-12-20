@@ -70,13 +70,19 @@ educators and developers seeking a reproducible, hardware-free exergame workbenc
 # State of the field
 
 Depth-camera rehabilitation platforms such as Kinect systems [@chang2012kinect] rely on
-discontinued hardware. Pose libraries like OpenPose [@cao2017openpose] and MediaPipe
-supply landmarks without game integration or effort control. Open rPPG toolboxes such as
-pyVHR [@boccignone2022pyvhr] and rPPG-Toolbox [@liu2023rppgtoolbox] target offline
-Python video benchmarking rather than live browser play. Commercial webcam fitness apps
-are closed source and uninstrumentable. FIT-ARCADE uniquely combines markerless pose
-control, motion-gated browser rPPG, acoustic breath cool-down, closed-loop difficulty,
-and opt-in research logging in one installation-free web application.
+discontinued hardware. Open pose libraries like OpenPose [@cao2017openpose] and webcam
+biomechanics tools such as Sports2D [@pagnon2024sports2d] compute joint landmarks and
+angles in Python for kinematic analysis rather than closed-loop game interaction.
+Similarly, open physiological packages—including Biosiglive [@ceglia2023biosiglive] for
+hardware-backed real-time biosignals, biopeaks [@brammer2020biopeaks] for offline heart
+and breathing feature extraction, WearableHRV [@sinichi2024wearablehrv] for wearable
+heart-rate validation, and rPPG toolboxes such as pyVHR [@boccignone2022pyvhr] and
+rPPG-Toolbox [@liu2023rppgtoolbox]—either require external sensors or target desktop
+Python analysis rather than live browser control. Commercial webcam fitness apps are
+closed source and uninstrumentable. FIT-ARCADE complements this ecosystem by unifying
+markerless pose control, motion-gated browser rPPG, acoustic breath cool-down,
+closed-loop difficulty, and opt-in research logging in one installation-free web
+application.
 
 # Software design
 

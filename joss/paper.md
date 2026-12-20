@@ -23,11 +23,12 @@ bibliography: paper.bib
 # Summary
 
 FIT-ARCADE is an open-source, browser-based platform for motion-controlled exergames
-requiring only a standard webcam and microphone. It runs MediaPipe Pose
-[@bazarevsky2020blazepose] locally to track 33 landmarks, classifies 22 full-body motions
-(arm flaps, lat pull-downs, squats, jumps, continuous leans, punches, uppercuts, kicks,
-guard blocks, and standing push-ups), and maps them onto nine arcade stages built with
-Phaser 3 [@phaser], Three.js [@threejs], and HTML5 Canvas. From the same webcam stream,
+requiring only a standard webcam and microphone. It runs MediaPipe Tasks Vision
+`PoseLandmarker` [@bazarevsky2020blazepose] on-device with GPU acceleration to track 33
+body-and-face landmarks (plus metric 3D world coordinates), classifies 22 full-body
+motions (arm flaps, lat pull-downs, squats, jumps, continuous leans, punches, uppercuts,
+kicks, guard blocks, and standing push-ups), and maps them onto nine arcade stages built
+with Phaser 3 [@phaser], Three.js [@threejs], and HTML5 Canvas. From the same webcam stream,
 it estimates heart rate via remote photoplethysmography (rPPG), fuses heart rate with rep
 cadence into an effort signal, and adapts game pace in a closed loop. A dedicated
 cool-down stage pairs rPPG recovery with Web Audio FFT analysis of paced vocal breathing
@@ -86,22 +87,30 @@ application.
 
 FIT-ARCADE is written in modular vanilla JavaScript, served via Vite during development
 and deployed as static files with service-worker caching (`sw.js`;
-\autoref{fig:architecture}). The hub owns the webcam and microphone. `PoseDetector`
-wraps MediaPipe Pose and computes 22 calibrated posture flags with hysteresis and
-combat-action priority (`Guard > Uppercut > Cross-Punch > Jab`). `MotionBus` emits
-edge-triggered events, filters rep counts to each game's declared `activeMoves`, and
-streams pose frames across an origin-validated `postMessage` seam. Inside the iframe,
-`MotionBridge` dispatches synthetic `KeyboardEvent`s with legacy `keyCode`s so engines
-like Phaser 3 and Three.js respond natively, while returning score and victory events.
+\autoref{fig:architecture}). The hub owns the webcam and microphone. `PoseDetector` runs `@mediapipe/tasks-vision`
+`PoseLandmarker` (`GPU` delegate with automatic `CPU`/legacy fallback, live
+`Lite`/`Full`/`Heavy` hot-swapping, and 2-pose foreground torso locking) and derives 22
+calibrated posture flags using 2D and metric 3D `worldLandmarks` with hysteresis and
+combat-action priority (`Guard > Uppercut > Cross-Punch > Jab`). We selected
+`PoseLandmarker` over 17-keypoint COCO detectors such as YOLO-Pose [@maji2022yolopose]
+and RTMPose [@jiang2023rtmpose] because its unified 33-landmark output supplies facial
+points for zero-overhead forehead rPPG alongside metric 3D depth in one browser pass,
+while the decoupled seam keeps alternative ONNX WebGPU backends pluggable. `MotionBus`
+emits edge-triggered events, filters rep counts to each game's declared `activeMoves`,
+and streams pose frames across an origin-validated `postMessage` seam. Inside the
+iframe, `MotionBridge` dispatches synthetic `KeyboardEvent`s with legacy `keyCode`s so
+engines like Phaser 3 and Three.js respond natively, while returning score and victory
+events.
 
 ![(a) Closed-loop on-device architecture showing browser sensing, the origin-validated `postMessage` motion seam, nine unmodified game stages, adaptive control, and telemetry modules. (b) Live hub dashboard and session analytics interface.\label{fig:architecture}](figure1-architecture.png){width=100%}
 
 Core logic modules (`RppgEstimator`, `AumAnalyzer`, `EffortEstimator`,
 `DifficultyController`, `OmegaProtocol`, `Engagement`, `AuthProfile`, `SheetsBackend`)
-avoid hard DOM dependencies so 74 automated Node.js unit tests run in CI (Node 22 and
-24) without a camera, covering gesture priority, seam translation, synthetic pulse
-recovery across all three rPPG methods, motion gating, `AUM` harmonic classification,
-personalization bounds, longitudinal logic, and offline sync. The architectural design
+avoid hard DOM dependencies so 78 automated Node.js unit tests run in CI (Node 22 and
+24) without a camera, covering gesture priority, 2-pose foreground locking, metric 3D
+depth, GPU-to-CPU fallback, seam translation, synthetic pulse recovery across all three
+rPPG methods, motion gating, `AUM` harmonic classification, personalization bounds,
+longitudinal logic, and offline sync. The architectural design
 rationale appears in @salvi2026sdps; this paper documents the software itself.
 
 # Research impact statement
@@ -121,7 +130,7 @@ games, and early drafts were built with Anthropic Claude (Claude Code); v2 expan
 (22-motion gestures, boss and `AUM` cool-down stages, 21-day longitudinal protocol,
 Google Sheets backend, tests, and manuscript updates) used Google Gemini (Antigravity).
 The author defined all research goals and architectural constraints, play-tested games,
-and reviewed all code and prose. Correctness was verified via 74 CI unit tests, headless
+and reviewed all code and prose. Correctness was verified via 78 CI unit tests, headless
 Chrome end-to-end checks asserting zero runtime errors, CrossRef/DataCite bibliography
 audits, and manual inspection. The author takes full responsibility for the software and
 manuscript.

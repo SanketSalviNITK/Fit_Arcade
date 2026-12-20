@@ -48,7 +48,7 @@ Exergames help people stay active, but research and everyday adoption are held b
 ## Key Features
 
 ### 🎮 9 Full-Body Arcade Stages (22 Detected Motions)
-Driven by MediaPipe Pose with combat priority (`Guard > Uppercut > Cross-Punch > Jab`) and per-game `activeMoves` rep filtering:
+Driven by **MediaPipe Tasks Vision `PoseLandmarker`** (GPU delegate with automatic CPU/legacy fallback, live `Lite / Full / Heavy` model selector in Settings, metric 3D `worldLandmarks`, and `numPoses: 2` foreground-player lock) with combat priority (`Guard > Uppercut > Cross-Punch > Jab`) and per-game `activeMoves` rep filtering:
 
 1. **Jetpack Flappy** — Arm flaps / overhead thrust, blaster punches & squat dives
 2. **Hoverboard Alley (3D Three.js)** — Continuous 3-lane torso-lean steering (with hysteresis) & bunny hops
@@ -95,7 +95,7 @@ Webcam & microphone require **HTTPS or `localhost`**. Stand 5–8 ft back so you
 ```bash
 npm test
 ```
-Runs **74 automated unit tests** via Node's built-in test runner (no camera required), covering `PoseDetector`, `MotionBus`, `MotionBridge`, `HeroSprites`, `AumAnalyzer`, all 3 `rPPG` extractors (`green` / `POS` / `CHROM`), `EffortEstimator`, personalization, `StoryEngine`, `MissionBriefing`, `Engagement`, `AuthProfile`, `SheetsBackend`, `OmegaProtocol`, and `Onboarding`. CI runs on every push.
+Runs **78 automated unit tests** via Node's built-in test runner (no camera required), covering `PoseDetector` (`PoseLandmarker` GPU→CPU fallback, 2-pose foreground lock, metric 3D `worldLandmarks`, combat priority), `MotionBus`, `MotionBridge`, `HeroSprites`, `AumAnalyzer`, all 3 `rPPG` extractors (`green` / `POS` / `CHROM`), `EffortEstimator`, personalization, `StoryEngine`, `MissionBriefing`, `Engagement`, `AuthProfile`, `SheetsBackend`, `OmegaProtocol`, and `Onboarding`. CI runs on every push.
 
 ---
 
@@ -144,7 +144,7 @@ mic ──► AumAnalyzer (FFT harmonic purity) ──► Resonance Sanctuary co
 | `js/story-data.js`, `js/story-engine.js`, `js/mission-briefing.js` | Story Campaign, dual Arcane/16-bit cutscene engine, TransitionPlayer, Mission Briefings & LiveCoach |
 | `js/pose-detector.js`, `js/motion-bus.js`, `js/motion-bridge.js` | MediaPipe Pose wrapper, combat priority, `activeMoves` filtering & iframe seam |
 | `js/rppg.js`, `js/aum-analyzer.js`, `js/effort.js`, `js/personalize.js` | contactless heart rate, AUM FFT analyzer, effort, adaptive difficulty |
-| `tools/`, `tests/`, `docs/` | Apps Script backend (`Code.gs`), research collector, 74 unit tests & guides |
+| `tools/`, `tests/`, `docs/` | Apps Script backend (`Code.gs`), research collector, 78 unit tests & guides |
 
 ## Deploy
 The app is static (with `manifest.webmanifest` + `sw.js` PWA caching) and deploys automatically to **GitHub Pages** via `.github/workflows/deploy.yml` on every push to `main`.

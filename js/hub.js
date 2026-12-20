@@ -807,3 +807,149 @@ function startStoryFlow(chapterIdx) {
         if (typeof DataLogger !== 'undefined') DataLogger.download();
     });
 })();
+
+// ---- Google Sheets Backend Settings & Global Leaderboard Wiring ----
+function renderSheetsStatus(customText, tone) {
+    if (typeof SheetsBackend === 'undefined') return;
+    const el = document.getElementById('sheets-status-msg');
+    if (!el) return;
+    const cfg = SheetsBackend.loadConfig();
+    const qLen = SheetsBackend.loadQueue().length;
+    el.classList.remove('ok', 'err');
+    if (tone) el.classList.add(tone);
+    if (customText) {
+        el.innerText = customText;
+        return;
+    }
+    if (!SheetsBackend.isConfigured()) {
+        el.innerText = 'Not connected — paste your Apps Script /exec URL (see docs/google-sheets-backend.md).';
+    } else if (qLen > 0) {
+        el.innerText = `Connected (${cfg.nickname}) · ${qLen} queued workout(s) waiting to sync.`;
+    } else {
+        el.classList.add('ok');
+        el.innerText = `Connected as ${cfg.nickname} (${cfg.playerId})${cfg.participantId ? ' · Study ID: ' + cfg.participantId : ''}.`;
+    }
+}
+
+(function initSheetsBackendUI() {
+    if (typeof SheetsBackend === 'undefined') return;
+    const nickEl = document.getElementById('input-sheets-nick');
+    const pidEl = document.getElementById('input-sheets-pid');
+    const partEl = document.getElementById('input-sheets-partid');
+    const urlEl = document.getElementById('input-sheets-url');
+    const tokEl = document.getElementById('input-sheets-token');
+    const autoEl = document.getElementById('toggle-sheets-autosync');
+
+    const hydrate = () => {
+        const c = SheetsBackend.loadConfig();
+        if (nickEl) nickEl.value = c.nickname || '';
+        if (pidEl) pidEl.value = c.playerId || '';
+        if (partEl) partEl.value = c.participantId || '';
+        if (urlEl) urlEl.value = c.endpointUrl || '';
+        if (tokEl) tokEl.value = c.token || '';
+        if (autoEl) autoEl.checked = c.autoSync !== false;
+        renderSheetsStatus();
+    };
+    const persist = () => {
+        SheetsBackend.saveConfig({
+            nickname: nickEl ? nickEl.value : undefined,
+            playerId: pidEl ? pidEl.value : undefined,
+            participantId: partEl ? partEl.value : undefined,
+            endpointUrl: urlEl ? urlEl.value : undefined,
+            token: tokEl ? tokEl.value : undefined,
+            autoSync: autoEl ? autoEl.checked : true
+        });
+        renderSheetsStatus();
+    };
+
+    [nickEl, pidEl, partEl, urlEl, tokEl].forEach(el => { if (el) el.addEventListener('change', persist); });
+    if (autoEl) autoEl.addEventListener('change', persist);
+
+    const btnTest = document.getElementById('btn-sheets-test');
+    if (btnTest) btnTest.addEventListener('click', async () => {
+        persist();
+        renderSheetsStatus('Testing Google Sheets connection...');
+        const r = await SheetsBackend.ping();
+        if (r.ok) renderSheetsStatus(`✓ Connected to ${r.data.service || 'Google Sheets'} (${(r.data.tabs || []).length} tabs ready).`, 'ok');
+        else renderSheetsStatus(`✗ ${r.error}`, 'err');
+    });
+
+    const btnSync = document.getElementById('btn-sheets-sync');
+    if (btnSync) btnSync.addEventListener('click', async () => {
+        persist();
+        renderSheetsStatus('Syncing profile, scores & queued sessions...');
+        const r = await SheetsBackend.syncNow();
+        if (r.ok) renderSheetsStatus(`✓ Synced ${r.synced} record(s) to Google Sheets.`, 'ok');
+        else renderSheetsStatus(`✗ ${r.error}`, 'err');
+    });
+
+    const btnPull = document.getElementById('btn-sheets-pull');
+    if (btnPull) btnPull.addEventListener('click', async () => {
+        persist();
+        renderSheetsStatus('Pulling cross-device profile from Google Sheets...');
+        const r = await SheetsBackend.pullProfile();
+        if (r.ok) {
+            hydrate();
+            if (typeof renderProgress === 'function') renderProgress();
+            if (typeof renderGameGrid === 'function') renderGameGrid();
+            if (typeof renderStoryHubState === 'function') renderStoryHubState();
+            renderSheetsStatus(r.data && r.data.profile ? `✓ Restored profile for ${r.data.profile.nickname} (LVL ${r.data.profile.level}).` : '✓ Connected — no remote profile found yet for this ID.', 'ok');
+        } else {
+            renderSheetsStatus(`✗ ${r.error}`, 'err');
+        }
+    });
+
+    hydrate();
+    // Flush any queued offline workouts gently on boot
+    if (SheetsBackend.isConfigured() && SheetsBackend.loadQueue().length > 0) {
+        SheetsBackend.flushQueue().then(() => renderSheetsStatus()).catch(() => {});
+    }
+})();
+
+function openLeaderboardModal() {
+    const modal = document.getElementById('leaderboard-modal');
+    if (modal) modal.classList.add('active');
+    if (typeof audio !== 'undefined') audio.playClick();
+    refreshLeaderboard();
+}
+
+function closeLeaderboardModal() {
+    const modal = document.getElementById('leaderboard-modal');
+    if (modal) modal.classList.remove('active');
+    if (typeof audio !== 'undefined') audio.playClick();
+}
+
+async function refreshLeaderboard() {
+    const body = document.getElementById('lb-body');
+    const sel = document.getElementById('lb-game-select');
+    const tag = document.getElementById('lb-player-tag');
+    if (!body || typeof SheetsBackend === 'undefined') return;
+    const cfg = SheetsBackend.loadConfig();
+    if (tag) tag.innerText = `YOU: ${cfg.nickname} (${cfg.playerId})`;
+
+    if (!SheetsBackend.isConfigured()) {
+        body.innerHTML = '<div class="lb-empty">Connect your Google Sheets Web App URL in Settings to load the live Global Arcade Leaderboard.</div>';
+        return;
+    }
+
+    body.innerHTML = '<div class="lb-empty">Loading rankings from Google Sheets...</div>';
+    const game = sel ? sel.value : 'all';
+    const res = await SheetsBackend.fetchLeaderboard(game, 15);
+    if (!res.ok) {
+        body.innerHTML = `<div class="lb-empty err">Could not load leaderboard: ${res.error}</div>`;
+        return;
+    }
+    if (!res.entries.length) {
+        body.innerHTML = '<div class="lb-empty">No scores logged yet for this board — finish a stage and click SYNC NOW to claim #1!</div>';
+        return;
+    }
+    const medals = ['🥇', '🥈', '🥉'];
+    body.innerHTML = res.entries.map((row, idx) => `
+        <div class="lb-row ${idx < 3 ? 'top' : ''}">
+            <span class="lb-rank">${medals[idx] || '#' + (idx + 1)}</span>
+            <span class="lb-name">${String(row.nickname || 'NOVA').replace(/[<>&]/g, '')}</span>
+            <span class="lb-detail">${String(row.detail || '').replace(/[<>&]/g, '')}</span>
+            <span class="lb-score">${Number(row.score || 0).toLocaleString()}</span>
+        </div>
+    `).join('');
+}

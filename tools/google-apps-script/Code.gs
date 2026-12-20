@@ -1,0 +1,317 @@
+/**
+ * FIT-ARCADE — Google Sheets Backend (Google Apps Script Web App)
+ *
+ * Tabs managed automatically:
+ *   1. Players           — cross-device profile, XP/level, streak, Story unlocks & stars
+ *   2. Workouts          — every completed Story / Circuit / Single-game workout session
+ *   3. HighScores        — per-player x per-game personal bests (Global Arcade Leaderboard)
+ *   4. ResearchTelemetry — opt-in participant study summaries (rPPG HR, effort, reps, score)
+ *
+ * Deploy:
+ *   Extensions -> Apps Script -> paste this file -> Deploy -> New deployment -> Web app
+ *   Execute as: Me | Who has access: Anyone -> copy the /exec URL into FIT-ARCADE Settings.
+ */
+
+// Optional shared token. Leave '' for open arcade/lab access, or set a passphrase
+// and enter the same value under "API Token" in FIT-ARCADE System Settings.
+var APP_TOKEN = '';
+
+var SCHEMAS = {
+  Players: [
+    'playerId', 'nickname', 'participantId', 'age', 'restHR', 'fitnessLevel',
+    'xp', 'level', 'streak', 'storyUnlocked', 'storyCompleted', 'storyStarsJson', 'updatedAt'
+  ],
+  Workouts: [
+    'timestamp', 'playerId', 'nickname', 'participantId', 'mode', 'program',
+    'playMode', 'durationSec', 'reps', 'score', 'calories', 'avgHR', 'peakHR'
+  ],
+  HighScores: [
+    'playerId', 'nickname', 'gameFile', 'gameTitle', 'bestScore', 'updatedAt'
+  ],
+  ResearchTelemetry: [
+    'timestamp', 'participantId', 'playerId', 'gameFile', 'rppgMethod',
+    'meanHR', 'peakHR', 'hrConfidence', 'meanEffort', 'totalReps', 'score', 'notes'
+  ]
+};
+
+function _jsonOut(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function _getSheet(name) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(name);
+  if (!sh) sh = ss.insertSheet(name);
+  if (sh.getLastRow() === 0 && SCHEMAS[name]) {
+    sh.appendRow(SCHEMAS[name]);
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function _checkToken(token) {
+  if (!APP_TOKEN) return true;
+  return String(token || '') === APP_TOKEN;
+}
+
+function _safeStr(v, maxLen) {
+  var s = String(v == null ? '' : v).trim();
+  // Prevent spreadsheet formula injection (=, +, -, @ at cell start)
+  if (/^[=+\-@]/.test(s)) s = "'" + s;
+  return s.slice(0, maxLen || 120);
+}
+
+function _safeNum(v, minV, maxV) {
+  var n = Number(v);
+  if (!isFinite(n)) return 0;
+  if (typeof minV === 'number') n = Math.max(minV, n);
+  if (typeof maxV === 'number') n = Math.min(maxV, n);
+  return Math.round(n * 100) / 100;
+}
+
+function doGet(e) {
+  try {
+    var p = (e && e.parameter) || {};
+    if (!_checkToken(p.token)) return _jsonOut({ ok: false, error: 'Unauthorized token' });
+
+    var action = String(p.action || 'ping');
+    if (action === 'ping') {
+      return _jsonOut({
+        ok: true,
+        service: 'FIT-ARCADE Sheets Backend',
+        version: '1.0',
+        tabs: Object.keys(SCHEMAS)
+      });
+    }
+
+    if (action === 'leaderboard') {
+      var game = String(p.game || 'all');
+      var limit = Math.max(1, Math.min(50, Number(p.limit) || 15));
+      return _jsonOut({ ok: true, game: game, entries: _readLeaderboard(game, limit) });
+    }
+
+    if (action === 'profile') {
+      var pid = _safeStr(p.playerId, 64);
+      if (!pid) return _jsonOut({ ok: false, error: 'Missing playerId' });
+      return _jsonOut({ ok: true, data: _readProfile(pid) });
+    }
+
+    return _jsonOut({ ok: false, error: 'Unknown action: ' + action });
+  } catch (err) {
+    return _jsonOut({ ok: false, error: String(err) });
+  }
+}
+
+function doPost(e) {
+  var lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(10000);
+    var raw = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';
+    var body = JSON.parse(raw);
+    if (!_checkToken(body.token)) return _jsonOut({ ok: false, error: 'Unauthorized token' });
+
+    if (body.action === 'batch' && Array.isArray(body.items)) {
+      var count = 0;
+      for (var i = 0; i < Math.min(body.items.length, 40); i++) {
+        _handleMutation(body.items[i]);
+        count++;
+      }
+      return _jsonOut({ ok: true, processed: count });
+    }
+
+    var res = _handleMutation(body);
+    return _jsonOut({ ok: true, result: res });
+  } catch (err) {
+    return _jsonOut({ ok: false, error: String(err) });
+  } finally {
+    try { lock.releaseLock(); } catch (_) {}
+  }
+}
+
+function _handleMutation(item) {
+  if (!item || typeof item !== 'object') return null;
+  var action = String(item.action || '');
+  if (action === 'sync_profile') return _upsertPlayer(item);
+  if (action === 'upsert_score') return _upsertScore(item);
+  if (action === 'log_telemetry') return _appendTelemetry(item);
+  if (action === 'log_workout') {
+    var w = _appendWorkout(item);
+    if (item.profile) _upsertPlayer(item.profile);
+    if (Array.isArray(item.scores)) {
+      for (var i = 0; i < item.scores.length; i++) _upsertScore(item.scores[i]);
+    }
+    return w;
+  }
+  return { ignored: action };
+}
+
+function _upsertPlayer(d) {
+  var pid = _safeStr(d.playerId, 64);
+  if (!pid) return null;
+  var sh = _getSheet('Players');
+  var rows = sh.getDataRange().getValues();
+  var now = new Date().toISOString();
+
+  var rowIdx = -1;
+  for (var r = 1; r < rows.length; r++) {
+    if (String(rows[r][0]) === pid) { rowIdx = r + 1; break; }
+  }
+
+  var existing = rowIdx > 0 ? rows[rowIdx - 1] : null;
+  var newRow = [
+    pid,
+    _safeStr(d.nickname || (existing && existing[1]) || 'NOVA_PLAYER', 32),
+    _safeStr(d.participantId != null ? d.participantId : (existing && existing[2]) || '', 48),
+    _safeNum(d.age != null ? d.age : (existing && existing[3]) || 30, 10, 99),
+    _safeNum(d.restHR != null ? d.restHR : (existing && existing[4]) || 65, 35, 110),
+    _safeStr(d.fitnessLevel || (existing && existing[5]) || 'intermediate', 24),
+    Math.max(_safeNum(d.xp, 0, 1e9), existing ? _safeNum(existing[6], 0, 1e9) : 0),
+    Math.max(_safeNum(d.level, 1, 999), existing ? _safeNum(existing[7], 1, 999) : 1),
+    Math.max(_safeNum(d.streak, 0, 9999), existing ? _safeNum(existing[8], 0, 9999) : 0),
+    Math.max(_safeNum(d.storyUnlocked, 0, 9), existing ? _safeNum(existing[9], 0, 9) : 0),
+    Boolean(d.storyCompleted || (existing && existing[10] === true)),
+    _safeStr(d.storyStarsJson || (existing && existing[11]) || '{}', 240),
+    now
+  ];
+
+  if (rowIdx > 0) sh.getRange(rowIdx, 1, 1, newRow.length).setValues([newRow]);
+  else sh.appendRow(newRow);
+  return { playerId: pid, updatedAt: now };
+}
+
+function _appendWorkout(d) {
+  var sh = _getSheet('Workouts');
+  var now = d.timestamp ? _safeStr(d.timestamp, 40) : new Date().toISOString();
+  var row = [
+    now,
+    _safeStr(d.playerId, 64),
+    _safeStr(d.nickname || 'NOVA_PLAYER', 32),
+    _safeStr(d.participantId || '', 48),
+    _safeStr(d.mode || 'single', 24),
+    _safeStr(d.program || 'FIT-ARCADE', 64),
+    _safeStr(d.playMode || 'exergame', 16),
+    _safeNum(d.durationSec, 0, 86400),
+    _safeNum(d.reps, 0, 100000),
+    _safeNum(d.score, 0, 1e9),
+    _safeNum(d.calories, 0, 50000),
+    _safeNum(d.avgHR, 0, 240),
+    _safeNum(d.peakHR, 0, 240)
+  ];
+  sh.appendRow(row);
+  return { logged: true, timestamp: now };
+}
+
+function _upsertScore(d) {
+  var pid = _safeStr(d.playerId, 64);
+  var gameFile = _safeStr(d.gameFile, 64);
+  var score = _safeNum(d.bestScore, 0, 1e9);
+  if (!pid || !gameFile || score <= 0) return null;
+
+  var sh = _getSheet('HighScores');
+  var rows = sh.getDataRange().getValues();
+  var now = new Date().toISOString();
+  for (var r = 1; r < rows.length; r++) {
+    if (String(rows[r][0]) === pid && String(rows[r][2]) === gameFile) {
+      var prev = Number(rows[r][4]) || 0;
+      if (score > prev) {
+        sh.getRange(r + 1, 1, 1, 6).setValues([[
+          pid, _safeStr(d.nickname || rows[r][1] || 'NOVA_PLAYER', 32),
+          gameFile, _safeStr(d.gameTitle || rows[r][3] || gameFile, 48), score, now
+        ]]);
+      }
+      return { gameFile: gameFile, bestScore: Math.max(prev, score) };
+    }
+  }
+  sh.appendRow([
+    pid, _safeStr(d.nickname || 'NOVA_PLAYER', 32),
+    gameFile, _safeStr(d.gameTitle || gameFile, 48), score, now
+  ]);
+  return { gameFile: gameFile, bestScore: score };
+}
+
+function _appendTelemetry(d) {
+  var sh = _getSheet('ResearchTelemetry');
+  var now = d.timestamp ? _safeStr(d.timestamp, 40) : new Date().toISOString();
+  sh.appendRow([
+    now,
+    _safeStr(d.participantId || 'ANON', 48),
+    _safeStr(d.playerId || '', 64),
+    _safeStr(d.gameFile || '', 64),
+    _safeStr(d.rppgMethod || 'pos', 16),
+    _safeNum(d.meanHR, 0, 240),
+    _safeNum(d.peakHR, 0, 240),
+    _safeNum(d.hrConfidence, 0, 1),
+    _safeNum(d.meanEffort, 0, 1),
+    _safeNum(d.totalReps, 0, 100000),
+    _safeNum(d.score, 0, 1e9),
+    _safeStr(d.notes || '', 240)
+  ]);
+  return { telemetryLogged: true, timestamp: now };
+}
+
+function _readLeaderboard(game, limit) {
+  var sh = _getSheet('HighScores');
+  var rows = sh.getDataRange().getValues();
+  if (rows.length <= 1) return [];
+
+  if (game === 'all') {
+    var byPlayer = {};
+    for (var r = 1; r < rows.length; r++) {
+      var pid = String(rows[r][0]);
+      if (!pid) continue;
+      if (!byPlayer[pid]) {
+        byPlayer[pid] = { playerId: pid, nickname: String(rows[r][1] || 'NOVA'), totalScore: 0, games: 0 };
+      }
+      byPlayer[pid].totalScore += Number(rows[r][4]) || 0;
+      byPlayer[pid].games += 1;
+    }
+    return Object.keys(byPlayer)
+      .map(function (k) { return { nickname: byPlayer[k].nickname, score: byPlayer[k].totalScore, detail: byPlayer[k].games + ' games' }; })
+      .sort(function (a, b) { return b.score - a.score; })
+      .slice(0, limit);
+  }
+
+  var list = [];
+  for (var i = 1; i < rows.length; i++) {
+    if (String(rows[i][2]) === game) {
+      list.push({
+        nickname: String(rows[i][1] || 'NOVA'),
+        score: Number(rows[i][4]) || 0,
+        detail: String(rows[i][3] || game),
+        updatedAt: String(rows[i][5] || '')
+      });
+    }
+  }
+  return list.sort(function (a, b) { return b.score - a.score; }).slice(0, limit);
+}
+
+function _readProfile(pid) {
+  var pSh = _getSheet('Players');
+  var pRows = pSh.getDataRange().getValues();
+  var profile = null;
+  for (var r = 1; r < pRows.length; r++) {
+    if (String(pRows[r][0]) === pid) {
+      profile = {
+        playerId: pRows[r][0], nickname: pRows[r][1], participantId: pRows[r][2],
+        age: Number(pRows[r][3]) || 30, restHR: Number(pRows[r][4]) || 65, fitnessLevel: pRows[r][5] || 'intermediate',
+        xp: Number(pRows[r][6]) || 0, level: Number(pRows[r][7]) || 1, streak: Number(pRows[r][8]) || 0,
+        storyUnlocked: Number(pRows[r][9]) || 0, storyCompleted: Boolean(pRows[r][10]),
+        storyStarsJson: String(pRows[r][11] || '{}'), updatedAt: pRows[r][12]
+      };
+      break;
+    }
+  }
+
+  var hsSh = _getSheet('HighScores');
+  var hsRows = hsSh.getDataRange().getValues();
+  var bestScores = {};
+  for (var i = 1; i < hsRows.length; i++) {
+    if (String(hsRows[i][0]) === pid) {
+      bestScores[String(hsRows[i][2])] = Number(hsRows[i][4]) || 0;
+    }
+  }
+
+  return { profile: profile, bestScores: bestScores };
+}

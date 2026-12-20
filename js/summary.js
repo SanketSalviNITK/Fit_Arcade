@@ -40,6 +40,21 @@ function recordWorkout(stats) {
         kcal, avgHR, peakHR: stats.hrPeak || 0, games: stats.games || 0, xp: xpEarned
     });
 
+    // Google Sheets Backend sync (workouts + profile + high scores + optional research telemetry)
+    if (typeof SheetsBackend !== 'undefined' && SheetsBackend.isConfigured()) {
+        const mode = (typeof StoryMode !== 'undefined' && StoryMode.active) ? 'story'
+            : ((typeof circuitActive !== 'undefined' && circuitActive) ? 'circuit' : 'single');
+        SheetsBackend.logWorkout(stats, {
+            mode,
+            calories: kcal,
+            gameFile: (typeof _activeGameFile !== 'undefined' && _activeGameFile) || stats.program,
+            meanEffort: (typeof effortEstimator !== 'undefined' && effortEstimator.effort) || 0,
+            hrConfidence: (typeof rppgEstimator !== 'undefined' && rppgEstimator.confidence) || 0
+        }).then(() => {
+            if (typeof renderSheetsStatus === 'function') renderSheetsStatus();
+        }).catch(() => {});
+    }
+
     return { xpEarned, leveledUp: prog.level > oldLevel, oldLevel, newLevel: prog.level, progress: prog };
 }
 

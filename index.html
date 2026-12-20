@@ -49,6 +49,12 @@
         </div>
 
         <div class="header-actions">
+            <button id="btn-leaderboard-open" type="button" class="btn-ghost" title="Global Arcade Leaderboard (Google Sheets)" onclick="openLeaderboardModal()">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>
+                </svg>
+                <span>RANKS</span>
+            </button>
             <button id="btn-settings-open" class="btn-ghost" title="System settings">
                 <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
@@ -228,6 +234,41 @@
                         <span id="pace-readout" class="mono-readout cyan">1.00x</span>
                     </div>
                     <p class="settings-note">Stored only on this device to personalize heart-rate zones, obstacle pacing, and calorie estimates.</p>
+                </div>
+
+                <!-- Google Sheets Backend (Workouts, Leaderboard, Cross-Device Sync & Research) -->
+                <div class="settings-group">
+                    <h3 class="settings-heading cyan">GOOGLE SHEETS BACKEND</h3>
+                    <div class="slider-row">
+                        <label for="input-sheets-nick">PLAYER NICKNAME</label>
+                        <input type="text" id="input-sheets-nick" class="neon-number" maxlength="32" placeholder="NOVA_PLAYER">
+                    </div>
+                    <div class="slider-row">
+                        <label for="input-sheets-pid">PLAYER SYNC ID</label>
+                        <input type="text" id="input-sheets-pid" class="neon-number" maxlength="48" placeholder="FA-XXXXXX">
+                    </div>
+                    <div class="slider-row">
+                        <label for="input-sheets-partid">PARTICIPANT ID <span class="muted">(research)</span></label>
+                        <input type="text" id="input-sheets-partid" class="neon-number" maxlength="48" placeholder="e.g. P01">
+                    </div>
+                    <div class="slider-row stack">
+                        <label for="input-sheets-url">APPS SCRIPT WEB APP URL</label>
+                        <input type="text" id="input-sheets-url" class="neon-number full" placeholder="https://script.google.com/macros/s/.../exec">
+                    </div>
+                    <div class="slider-row">
+                        <label for="input-sheets-token">API TOKEN <span class="muted">(optional)</span></label>
+                        <input type="password" id="input-sheets-token" class="neon-number" placeholder="—">
+                    </div>
+                    <div class="toggle-row">
+                        <label for="toggle-sheets-autosync">AUTO-SYNC WORKOUTS &amp; SCORES</label>
+                        <input type="checkbox" id="toggle-sheets-autosync" class="neon-toggle" checked>
+                    </div>
+                    <div class="sheets-btn-row">
+                        <button type="button" id="btn-sheets-test" class="btn-ghost">TEST</button>
+                        <button type="button" id="btn-sheets-sync" class="btn-arcade yellow compact">SYNC NOW</button>
+                        <button type="button" id="btn-sheets-pull" class="btn-ghost">PULL PROFILE</button>
+                    </div>
+                    <div id="sheets-status-msg" class="sheets-status-msg">Not connected — paste your Apps Script /exec URL (see docs/google-sheets-backend.md).</div>
                 </div>
 
                 <!-- Research Logging -->
@@ -682,6 +723,38 @@
         </div>
     </div>
 
+    <!-- Global Arcade Leaderboard Modal (Google Sheets HighScores) -->
+    <div id="leaderboard-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="lb-title">
+        <div class="arcade-panel leaderboard-panel">
+            <div class="panel-header">
+                <span id="lb-title">GLOBAL ARCADE LEADERBOARD</span>
+                <button type="button" class="btn-ghost danger" onclick="closeLeaderboardModal()">CLOSE</button>
+            </div>
+            <div class="lb-toolbar">
+                <select id="lb-game-select" class="neon-number select-field" onchange="refreshLeaderboard()">
+                    <option value="all">ALL GAMES — TOTAL SCORE</option>
+                    <option value="games/jetpack-flappy.html">Ch 1 · Jetpack Flappy</option>
+                    <option value="games/hoverboard-alley.html">Ch 2 · Hoverboard Alley</option>
+                    <option value="games/industrial-rope.html">Ch 3 · Industrial Rope</option>
+                    <option value="games/rooftop-runner.html">Ch 4 · Rooftop Runner</option>
+                    <option value="games/street-brawler.html">Ch 5 · Street Brawler</option>
+                    <option value="games/wall-climber.html">Ch 6 · Neon Wall Climber</option>
+                    <option value="games/cyber-train.html">Ch 7 · Cyber-Train Crawl</option>
+                    <option value="games/mainframe-boss.html">Ch 8 · Mainframe Showdown</option>
+                    <option value="games/resonance-sanctuary.html">Ch 9 · Resonance Sanctuary</option>
+                </select>
+                <button type="button" class="btn-ghost" onclick="refreshLeaderboard()">REFRESH</button>
+            </div>
+            <div id="lb-body" class="lb-body">
+                <div class="lb-empty">Connect Google Sheets in Settings to view global rankings.</div>
+            </div>
+            <div class="lb-footer">
+                <span id="lb-player-tag" class="mono-readout muted">YOU: NOVA_PLAYER</span>
+                <button type="button" class="btn-arcade yellow compact" onclick="closeLeaderboardModal(); document.getElementById('btn-settings-open').click();">SHEETS SETTINGS</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Application scripts -->
     <script src="js/utils/audio.js"></script>
     <script src="js/pose-detector.js"></script>
@@ -690,6 +763,7 @@
     <script src="js/effort.js"></script>
     <script src="js/personalize.js"></script>
     <script src="js/store.js"></script>
+    <script src="js/sheets-backend.js"></script>
     <script src="js/hero-sprites.js"></script>
     <script src="js/move-demo.js"></script>
     <script src="js/game-audio.js"></script>

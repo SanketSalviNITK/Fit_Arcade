@@ -28,6 +28,14 @@ authors:
   - family-names: Mendhe
     given-names: Sharvari
     affiliation: "Hagerty High School, Oviedo, Florida, United States"
+  - family-names: Gurupur
+    given-names: Varadraj Prabhu
+    affiliation: "Center for Decision Support Systems and Informatics, School of Global Health Management and Informatics, University of Central Florida, Orlando, FL 32816, USA"
+    orcid: "https://orcid.org/0000-0001-5723-7998"
+  - family-names: Garg
+    given-names: Lalit
+    affiliation: "Department of Computer Information Systems, Faculty of Information Communication Technology, University of Malta, 2080 Msida, Malta"
+    orcid: "https://orcid.org/0000-0002-3868-0481"
 license: MIT
 repository-code: "https://github.com/SanketSalviNITK/Fit_Arcade"
 url: "https://fitarcade.onlysanket.in"

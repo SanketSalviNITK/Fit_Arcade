@@ -231,6 +231,14 @@ class AppController {
 
         const toggleSeated = document.getElementById('toggle-seated-mode');
         if (toggleSeated) toggleSeated.addEventListener('change', (e) => { poseDetector.settings.seatedMode = e.target.checked; });
+
+        const selPoseModel = document.getElementById('select-pose-model');
+        if (selPoseModel && poseDetector && poseDetector.settings) {
+            selPoseModel.value = poseDetector.settings.modelVariant || 'full';
+        }
+        if (poseDetector && typeof poseDetector._syncEngineReadout === 'function') {
+            poseDetector._syncEngineReadout();
+        }
     }
 
     showScreen(screenId) {

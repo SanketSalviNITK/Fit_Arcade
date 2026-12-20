@@ -91,3 +91,75 @@ test('Combat priority: Guard suppresses Punch & Uppercut; Uppercut suppresses Pu
     assert.equal(pd.posture.isUppercutLeft, true);
     assert.equal(pd.posture.isPunchingLeft, false);
 });
+
+test('selectPrimaryPose locks onto largest centered foreground player (ignores background passerby)', () => {
+    const pd = makeDetector();
+    // Person 0: small background bystander far to the edge
+    const bg = baseLandmarks().map(p => ({ ...p, x: 0.12 + (p.x - 0.5) * 0.35, y: 0.35 + (p.y - 0.5) * 0.35 }));
+    // Person 1: main foreground player centered in frame
+    const fg = baseLandmarks();
+    const picked = pd.selectPrimaryPose([bg, fg], [bg, fg]);
+    assert.equal(picked.index, 1);
+    assert.equal(picked.landmarks, fg);
+});
+
+test('PoseDetector supports Lite/Full/Heavy PoseLandmarker model URLs and persists selection', async () => {
+    const store = new Map();
+    const { get } = loadScripts(['js/pose-detector.js'], {
+        window: { addEventListener() {} },
+        document: { getElementById: () => null },
+        localStorage: {
+            getItem: (k) => store.has(k) ? store.get(k) : null,
+            setItem: (k, v) => store.set(k, String(v))
+        }
+    });
+    const pd = get('poseDetector');
+    assert.equal(pd.settings.modelVariant, 'full');
+    assert.match(pd.getModelUrl('heavy'), /pose_landmarker_heavy\.task$/);
+    await pd.setModelVariant('heavy');
+    assert.equal(pd.settings.modelVariant, 'heavy');
+    assert.equal(store.get('fitarcade.poseModel'), 'heavy');
+    assert.match(pd.getEngineLabel(), /PoseLandmarker HEAVY/);
+});
+
+test('Metric 3D worldLandmarks trigger Superman Thrust & Jab reliably even with small 2D Z', () => {
+    const pd = makeDetector();
+    const lm = baseLandmarks();
+    // Wrists at chest height with tiny 2D z (simulating standing farther back)
+    lm[15] = { x: 0.55, y: 0.36, z: -0.02, visibility: 0.99 };
+    lm[16] = { x: 0.45, y: 0.36, z: -0.02, visibility: 0.99 };
+
+    // Metric 3D worldLandmarks: both wrists 0.38 m forward of shoulders -> Superman Thrust!
+    const wLm = Array.from({ length: 33 }, () => ({ x: 0, y: 0, z: 0 }));
+    wLm[11] = { x: 0.18, y: -0.40, z: 0.00 };
+    wLm[12] = { x: -0.18, y: -0.40, z: 0.00 };
+    wLm[15] = { x: 0.12, y: -0.38, z: -0.38 };
+    wLm[16] = { x: -0.12, y: -0.38, z: -0.38 };
+    pd.processPosture(lm, wLm);
+    assert.equal(pd.posture.isPushingFront, true);
+
+    // Single left wrist 0.46 m forward -> straight left punch
+    wLm[15] = { x: 0.14, y: -0.38, z: -0.46 };
+    wLm[16] = { x: -0.18, y: -0.20, z: 0.00 };
+    pd.processPosture(lm, wLm);
+    assert.equal(pd.posture.isPunchingLeft, true);
+    assert.equal(pd.posture.isPunchingRight, false);
+});
+
+test('_createPoseLandmarker tries GPU delegate first and falls back cleanly to CPU', async () => {
+    const pd = makeDetector();
+    const seen = [];
+    const mockVision = {
+        PoseLandmarker: {
+            async createFromOptions(_fileset, opts) {
+                seen.push(opts.baseOptions.delegate);
+                if (opts.baseOptions.delegate === 'GPU') throw new Error('WebGL2 unavailable');
+                return { detectForVideo() { return { landmarks: [] }; } };
+            }
+        }
+    };
+    const inst = await pd._createPoseLandmarker(mockVision, {}, 'full');
+    assert.ok(inst);
+    assert.deepEqual(seen, ['GPU', 'CPU']);
+    assert.equal(pd.delegate, 'CPU');
+});

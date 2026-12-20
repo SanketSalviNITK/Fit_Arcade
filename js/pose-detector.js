@@ -1,12 +1,30 @@
+const POSE_MODEL_LS_KEY = 'fitarcade.poseModel';
+const TASKS_VISION_VERSION = '0.10.18';
+const TASKS_VISION_BUNDLE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${TASKS_VISION_VERSION}/vision_bundle.mjs`;
+const TASKS_VISION_WASM = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${TASKS_VISION_VERSION}/wasm`;
+const POSE_MODEL_URLS = {
+    lite:  'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task',
+    full:  'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task',
+    heavy: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/latest/pose_landmarker_heavy.task'
+};
+
 class PoseDetector {
     constructor() {
         this.video = null;
         this.pose = null;
+        this.landmarker = null;
         this.camera = null;
         this.listeners = new Set();
         this.initialized = false;
         this.loading = false;
         this.lastResults = null;
+        this.backend = 'tasks-vision';   // 'tasks-vision' | 'legacy'
+        this.delegate = 'GPU';           // 'GPU' | 'CPU' | 'WASM'
+        this._rafId = null;
+        this._lastVideoTime = -1;
+        this._lastTimestampMs = 0;
+        this._visionFileset = null;
+        this._visionModule = null;
 
         // Calibration Baselines
         this.baselines = {
@@ -24,7 +42,8 @@ class PoseDetector {
         this.settings = {
             jumpSensitivity: 1.0,
             squatSensitivity: 1.0,
-            seatedMode: false
+            seatedMode: false,
+            modelVariant: this._loadSavedModelVariant()
         };
 
         // Current user posture states
@@ -57,10 +76,165 @@ class PoseDetector {
         this.lowBrightness = false;
     }
 
+    _loadSavedModelVariant() {
+        try {
+            if (typeof localStorage !== 'undefined') {
+                const v = localStorage.getItem(POSE_MODEL_LS_KEY);
+                if (v && POSE_MODEL_URLS[v]) return v;
+            }
+        } catch (_) {}
+        return 'full';
+    }
+
+    getModelUrl(variant) {
+        const key = POSE_MODEL_URLS[variant] ? variant : (this.settings.modelVariant || 'full');
+        return POSE_MODEL_URLS[key];
+    }
+
+    getEngineLabel() {
+        const v = String(this.settings.modelVariant || 'full').toUpperCase();
+        if (this.backend === 'legacy') return 'Legacy Pose (WASM)';
+        return this.initialized
+            ? `PoseLandmarker ${v} · ${this.delegate}`
+            : `PoseLandmarker ${v} (GPU)`;
+    }
+
+    _syncEngineReadout() {
+        if (typeof document === 'undefined') return;
+        const el = document.getElementById('pose-engine-readout');
+        if (el) el.innerText = this.getEngineLabel();
+    }
+
+    async setModelVariant(variant) {
+        const next = POSE_MODEL_URLS[variant] ? variant : 'full';
+        this.settings.modelVariant = next;
+        try { if (typeof localStorage !== 'undefined') localStorage.setItem(POSE_MODEL_LS_KEY, next); } catch (_) {}
+        this._syncEngineReadout();
+
+        // Hot-swap live PoseLandmarker without interrupting the webcam stream
+        if (this.initialized && this.backend === 'tasks-vision' && this._visionModule && this._visionFileset) {
+            try {
+                const oldLm = this.landmarker;
+                this.landmarker = await this._createPoseLandmarker(this._visionModule, this._visionFileset, next);
+                if (oldLm && typeof oldLm.close === 'function') oldLm.close();
+                this._syncEngineReadout();
+            } catch (err) {
+                console.warn('PoseLandmarker hot-swap failed, keeping active model:', err);
+            }
+        }
+        return next;
+    }
+
+    /**
+     * Foreground Primary-Player Lock (numPoses=2):
+     * Picks the largest, closest centered torso so a bystander walking behind the player
+     * never hijacks control.
+     */
+    selectPrimaryPose(poses, worldPoses) {
+        if (!Array.isArray(poses) || poses.length === 0) return null;
+        if (poses.length === 1) {
+            return {
+                landmarks: poses[0],
+                worldLandmarks: Array.isArray(worldPoses) ? worldPoses[0] : null,
+                index: 0
+            };
+        }
+        let bestIdx = 0;
+        let bestScore = -1;
+        for (let i = 0; i < poses.length; i++) {
+            const lm = poses[i];
+            if (!lm || lm.length < 25) continue;
+            const lSh = lm[11], rSh = lm[12], lHip = lm[23], rHip = lm[24];
+            if (!lSh || !rSh || !lHip || !rHip) continue;
+            const sw = Math.max(0.02, Math.abs(lSh.x - rSh.x));
+            const shY = (lSh.y + rSh.y) / 2;
+            const hipY = (lHip.y + rHip.y) / 2;
+            const th = Math.max(0.05, Math.abs(hipY - shY));
+            const cx = (lSh.x + rSh.x + lHip.x + rHip.x) / 4;
+            const centerWeight = Math.max(0.5, 1.0 - 0.35 * Math.abs(cx - 0.5));
+            const score = sw * th * centerWeight;
+            if (score > bestScore) {
+                bestScore = score;
+                bestIdx = i;
+            }
+        }
+        return {
+            landmarks: poses[bestIdx],
+            worldLandmarks: Array.isArray(worldPoses) ? worldPoses[bestIdx] : null,
+            index: bestIdx
+        };
+    }
+
+    async _createPoseLandmarker(visionMod, fileset, variant) {
+        const modelAssetPath = this.getModelUrl(variant);
+        const baseOpts = {
+            runningMode: 'VIDEO',
+            numPoses: 2,
+            minPoseDetectionConfidence: 0.6,
+            minPosePresenceConfidence: 0.6,
+            minTrackingConfidence: 0.6,
+            outputSegmentationMasks: false
+        };
+        try {
+            const lm = await visionMod.PoseLandmarker.createFromOptions(fileset, {
+                ...baseOpts,
+                baseOptions: { modelAssetPath, delegate: 'GPU' }
+            });
+            this.delegate = 'GPU';
+            return lm;
+        } catch (gpuErr) {
+            console.warn('PoseLandmarker GPU delegate unavailable, falling back to CPU:', gpuErr);
+            const lm = await visionMod.PoseLandmarker.createFromOptions(fileset, {
+                ...baseOpts,
+                baseOptions: { modelAssetPath, delegate: 'CPU' }
+            });
+            this.delegate = 'CPU';
+            return lm;
+        }
+    }
+
+    async _initTasksVision() {
+        const visionMod = await import(TASKS_VISION_BUNDLE);
+        const fileset = await visionMod.FilesetResolver.forVisionTasks(TASKS_VISION_WASM);
+        this._visionModule = visionMod;
+        this._visionFileset = fileset;
+        this.landmarker = await this._createPoseLandmarker(visionMod, fileset, this.settings.modelVariant);
+        this.backend = 'tasks-vision';
+    }
+
+    _startTasksVisionLoop() {
+        if (this._rafId) cancelAnimationFrame(this._rafId);
+        const tick = () => {
+            if (!this.initialized || this.backend !== 'tasks-vision') return;
+            if (this.video && !this.video.paused && this.video.readyState >= 2 && this.landmarker) {
+                if (this.video.currentTime !== this._lastVideoTime) {
+                    this._lastVideoTime = this.video.currentTime;
+                    const nowMs = Math.max(this._lastTimestampMs + 1, Math.round(performance.now()));
+                    this._lastTimestampMs = nowMs;
+                    try {
+                        const raw = this.landmarker.detectForVideo(this.video, nowMs);
+                        const primary = this.selectPrimaryPose(raw.landmarks, raw.worldLandmarks);
+                        this.handleResults({
+                            poseLandmarks: primary ? primary.landmarks : null,
+                            poseWorldLandmarks: primary ? primary.worldLandmarks : null,
+                            image: this.video,
+                            poseCount: raw.landmarks ? raw.landmarks.length : 0
+                        });
+                        this.checkEnvironmentBrightness();
+                    } catch (e) {
+                        console.error('PoseLandmarker frame error:', e);
+                    }
+                }
+            }
+            this._rafId = requestAnimationFrame(tick);
+        };
+        this._rafId = requestAnimationFrame(tick);
+    }
+
     async init() {
         if (this.initialized || this.loading) return;
         this.loading = true;
-        console.log("Initializing MediaPipe Pose...");
+        console.log("Initializing MediaPipe Tasks Vision PoseLandmarker...");
 
         // Create hidden video element if not exists
         if (!this.video) {
@@ -77,26 +251,12 @@ class PoseDetector {
         }
 
         try {
-            this.pose = new Pose({
-                locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`
-            });
-
-            this.pose.setOptions({
-                modelComplexity: 1,
-                smoothLandmarks: true,
-                enableSegmentation: false,
-                minDetectionConfidence: 0.6,
-                minTrackingConfidence: 0.6
-            });
-
-            this.pose.onResults((results) => this.handleResults(results));
-
             const stream = await navigator.mediaDevices.getUserMedia({
                 video: { width: 640, height: 480, facingMode: "user" },
                 audio: false
             });
             this.video.srcObject = stream;
-            
+
             // Assign to UI video tags for native playback
             const v1 = document.getElementById('home-video'); if (v1) v1.srcObject = stream;
             const v2 = document.getElementById('calibration-video'); if (v2) v2.srcObject = stream;
@@ -110,25 +270,58 @@ class PoseDetector {
             this.brightnessCanvas.height = 48;
             this.brightnessCtx = this.brightnessCanvas.getContext('2d', { willReadFrequently: true });
 
-            this.camera = new Camera(this.video, {
-                onFrame: async () => {
-                    if (this.video && !this.video.paused) {
-                        await this.pose.send({ image: this.video });
-                        this.checkEnvironmentBrightness();
-                    }
-                },
-                width: 640,
-                height: 480
-            });
-            await this.camera.start();
+            // Prefer modern @mediapipe/tasks-vision PoseLandmarker (GPU + metric 3D worldLandmarks + 2-pose lock),
+            // falling back cleanly to legacy @mediapipe/pose if CDN/WASM fails.
+            let tasksReady = false;
+            try {
+                await this._initTasksVision();
+                tasksReady = true;
+            } catch (tvErr) {
+                console.warn("Tasks Vision PoseLandmarker failed; falling back to legacy @mediapipe/pose:", tvErr);
+            }
 
-            this.initialized = true;
-            this.loading = false;
-            console.log("MediaPipe Pose & Camera fully initialized.");
-            document.getElementById('system-status-text').innerText = "SYSTEM ACTIVE";
-            document.getElementById('system-status-text').style.color = "var(--success-green)";
-            document.getElementById('system-status-dot').style.backgroundColor = "var(--success-green)";
-            document.getElementById('system-status-dot').style.boxShadow = "0 0 8px var(--success-green)";
+            if (tasksReady) {
+                this.initialized = true;
+                this.loading = false;
+                this._startTasksVisionLoop();
+            } else {
+                this.backend = 'legacy';
+                this.delegate = 'WASM';
+                this.pose = new Pose({
+                    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`
+                });
+                this.pose.setOptions({
+                    modelComplexity: 1,
+                    smoothLandmarks: true,
+                    enableSegmentation: false,
+                    minDetectionConfidence: 0.6,
+                    minTrackingConfidence: 0.6
+                });
+                this.pose.onResults((results) => this.handleResults(results));
+                this.camera = new Camera(this.video, {
+                    onFrame: async () => {
+                        if (this.video && !this.video.paused) {
+                            await this.pose.send({ image: this.video });
+                            this.checkEnvironmentBrightness();
+                        }
+                    },
+                    width: 640,
+                    height: 480
+                });
+                await this.camera.start();
+                this.initialized = true;
+                this.loading = false;
+            }
+
+            this._syncEngineReadout();
+            console.log(`Pose engine initialized: ${this.getEngineLabel()}`);
+            const st = document.getElementById('system-status-text');
+            const sd = document.getElementById('system-status-dot');
+            if (st) { st.innerText = "CAMERA LIVE"; st.style.color = "var(--accent-green, var(--success-green))"; }
+            if (sd) {
+                sd.style.backgroundColor = "var(--accent-green, var(--success-green))";
+                sd.style.boxShadow = "0 0 8px var(--accent-green, var(--success-green))";
+            }
         } catch (err) {
             this.loading = false;
             console.error("Failed to initialize MediaPipe / Camera:", err);
@@ -139,7 +332,6 @@ class PoseDetector {
                 statusDot.style.backgroundColor = "red";
                 statusDot.style.boxShadow = "0 0 8px red";
             }
-            // Non-blocking notice (a blocking alert() freezes the whole app / preview).
             const loading = document.getElementById('home-camera-loading');
             if (loading) {
                 loading.innerHTML = '<p style="font-family: var(--font-pixel); font-size: 0.6rem; color: #ff5b5b; text-align: center; padding: 1rem; line-height: 1.6;">CAMERA UNAVAILABLE<br>Allow webcam permissions,<br>then refresh.</p>';
@@ -183,7 +375,7 @@ class PoseDetector {
         this.lastResults = results;
         
         if (results.poseLandmarks) {
-            this.processPosture(results.poseLandmarks);
+            this.processPosture(results.poseLandmarks, results.poseWorldLandmarks || null);
         } else {
             this.posture.isFullyVisible = false;
         }
@@ -205,7 +397,7 @@ class PoseDetector {
         return angle;
     }
 
-    processPosture(landmarks) {
+    processPosture(landmarks, worldLandmarks = null) {
         // Essential landmarks indexes:
         // 0: Nose (Head)
         // 11, 12: Shoulders
@@ -314,14 +506,23 @@ class PoseDetector {
             }
 
             // Standing Superman Chest Thrust / Arms Front (Cyber-Train Superman Push-Up)
+            // Uses metric 3D worldLandmarks (meters forward from shoulders) when available for distance-invariant depth
+            let worldLeftFwdM = 0;
+            let worldRightFwdM = 0;
+            if (Array.isArray(worldLandmarks) && worldLandmarks[11] && worldLandmarks[12] && worldLandmarks[15] && worldLandmarks[16]) {
+                worldLeftFwdM = worldLandmarks[11].z - worldLandmarks[15].z;
+                worldRightFwdM = worldLandmarks[12].z - worldLandmarks[16].z;
+            }
             const wristDist = Math.abs(leftWrist.x - rightWrist.x);
             const wristHeightFromShoulder = Math.abs((leftWrist.y + rightWrist.y) / 2 - (leftShoulder.y + rightShoulder.y) / 2);
             this.posture.armsFront = (leftShoulderAngle > 70 && leftShoulderAngle < 110 &&
                                       rightShoulderAngle > 70 && rightShoulderAngle < 110 &&
                                       wristDist < 0.3 && wristHeightFromShoulder < 0.15);
-            const supermanThrust = (leftZExt > shoulderWidth * 0.85 && rightZExt > shoulderWidth * 0.85 &&
-                                    wristDist < shoulderWidth * 1.6 && wristHeightFromShoulder < 0.20);
-            this.posture.isPushingFront = (this.posture.armsFront || supermanThrust) && !this.posture.isGuarding;
+            const supermanThrust2D = (leftZExt > shoulderWidth * 0.85 && rightZExt > shoulderWidth * 0.85 &&
+                                      wristDist < shoulderWidth * 1.6 && wristHeightFromShoulder < 0.20);
+            const supermanThrust3D = (worldLeftFwdM > 0.34 && worldRightFwdM > 0.34 &&
+                                      wristDist < shoulderWidth * 1.8 && wristHeightFromShoulder < 0.22);
+            this.posture.isPushingFront = (this.posture.armsFront || supermanThrust2D || supermanThrust3D) && !this.posture.isGuarding;
 
             // Priority 2: Bicep Curls & Uppercuts (computed BEFORE plain Punches so uppercuts never misfire as jabs)
             if (headVisible && leftElbow && rightElbow) {
@@ -380,10 +581,11 @@ class PoseDetector {
             this.posture.isCrossPunchingRight = leftArmCross;
 
             // Priority 4: Straight Punches (suppressed during Guard, Uppercut window, or same-arm Cross-Punch)
+            // Combines 2D normalized extension with metric 3D forward wrist reach (> 0.42 m in front of shoulder)
             this.posture.isPunchingLeft = !this.posture.isGuarding && !uppercutActive && !leftArmCross &&
-                                          ((leftZExt > shoulderWidth * 1.2) || (leftXExt > shoulderWidth * 1.8));
+                                          ((leftZExt > shoulderWidth * 1.2) || (leftXExt > shoulderWidth * 1.8) || (worldLeftFwdM > 0.42));
             this.posture.isPunchingRight = !this.posture.isGuarding && !uppercutActive && !rightArmCross &&
-                                           ((rightZExt > shoulderWidth * 1.2) || (rightXExt > shoulderWidth * 1.8));
+                                           ((rightZExt > shoulderWidth * 1.2) || (rightXExt > shoulderWidth * 1.8) || (worldRightFwdM > 0.42));
 
             // High Knees & Kicks
             if (feetVisible && leftKnee && rightKnee) {

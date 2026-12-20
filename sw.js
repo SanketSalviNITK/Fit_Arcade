@@ -4,7 +4,7 @@
  * stale-while-revalidate for static assets & CDN engines (Phaser, Three.js, MediaPipe)
  * so repeat visits boot fast and stay resilient on flaky Wi-Fi.
  */
-const CACHE_NAME = 'fit-arcade-v3';
+const CACHE_NAME = 'fit-arcade-v4';
 
 const CORE_SHELL = [
     './',
@@ -39,7 +39,7 @@ self.addEventListener('fetch', (event) => {
 
     const url = new URL(req.url);
     const isCode = /\.(html|js|css|json)$/.test(url.pathname) || url.pathname.endsWith('/');
-    const isCdnEngine = url.hostname === 'cdn.jsdelivr.net' || url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
+    const isCdnEngine = url.hostname === 'cdn.jsdelivr.net' || url.hostname === 'storage.googleapis.com' || url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
     const isSameOrigin = url.origin === self.location.origin;
 
     if (!isSameOrigin && !isCdnEngine) return;

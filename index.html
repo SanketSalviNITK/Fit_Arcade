@@ -229,7 +229,19 @@
 
                 <!-- Accessibility & Tracking Controls -->
                 <div class="settings-group">
-                    <h3 class="settings-heading cyan">EXERGAME SENSITIVITY</h3>
+                    <h3 class="settings-heading cyan">EXERGAME TRACKING &amp; SENSITIVITY</h3>
+                    <div class="slider-row">
+                        <label for="select-pose-model">POSE MODEL QUALITY</label>
+                        <select id="select-pose-model" class="neon-number select-field" onchange="poseDetector.setModelVariant(this.value)">
+                            <option value="lite">Lite (Fast)</option>
+                            <option value="full" selected>Full (Balanced)</option>
+                            <option value="heavy">Heavy (Accurate)</option>
+                        </select>
+                    </div>
+                    <div class="slider-row">
+                        <label>POSE ENGINE</label>
+                        <span id="pose-engine-readout" class="mono-readout cyan">PoseLandmarker FULL (GPU)</span>
+                    </div>
                     <div class="slider-row">
                         <label for="slider-jump-sens">JUMP SENSITIVITY</label>
                         <input type="range" id="slider-jump-sens" class="neon-slider" min="0.5" max="2.0" step="0.1" value="1.0">

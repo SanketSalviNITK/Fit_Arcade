@@ -10,11 +10,9 @@ tags:
   - biofeedback
 authors:
   - name: Sanket Salvi
+    orcid: 0000-0002-0898-2059
     corresponding: true
-    # orcid: 0000-0000-0000-0000   # TODO: add your ORCID before submitting to JOSS
     affiliation: 1
-  # TODO: add co-authors ONLY if they made significant contributions to the software
-  # (JOSS authorship policy). Contributors to the SDPS paper alone are acknowledged below.
 affiliations:
   - name: Department of Computer Engineering and Technology, School of Computer Science and Engineering, Dr. Vishwanath Karad MIT World Peace University, Pune, India
     index: 1

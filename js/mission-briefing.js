@@ -220,6 +220,9 @@
         _unsub: null,
         _autoTimer: null,
         _detected: new Set(),
+        _micStream: null,
+        _micCtx: null,
+        _micRaf: null,
 
         open(gameFile, opts) {
             const o = opts || {};
@@ -250,6 +253,18 @@
             const grid = document.getElementById('brief-moves-grid');
             const status = document.getElementById('brief-warmup-status');
             const skipChk = document.getElementById('brief-skip-seen');
+            const micBox = document.getElementById('brief-mic-box');
+
+            if (micBox) {
+                const isSanctuary = gameFile === 'games/resonance-sanctuary.html';
+                micBox.style.display = isSanctuary ? 'flex' : 'none';
+                const micStatus = document.getElementById('brief-mic-status');
+                if (micStatus) { micStatus.innerText = 'Test your microphone before the 5× AUM breath cycle begins.'; micStatus.classList.remove('ok', 'err'); }
+                const bars = document.getElementById('brief-mic-bars');
+                if (bars && !bars.children.length) {
+                    bars.innerHTML = Array.from({ length: 12 }, () => '<span class="mic-bar-seg"></span>').join('');
+                }
+            }
 
             if (kicker) kicker.innerText = o.chapterLabel || spec.chapter;
             if (title) title.innerText = spec.title;
@@ -318,6 +333,67 @@
             }
         },
 
+        async testMic() {
+            const st = document.getElementById('brief-mic-status');
+            const barsEl = document.getElementById('brief-mic-bars');
+            this._stopMicTest();
+            if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                if (st) { st.innerText = 'Microphone API unavailable here — you can hold SPACE or Arms Up in Sanctuary.'; st.classList.add('err'); }
+                return;
+            }
+            if (st) { st.innerText = 'Requesting microphone permission...'; st.classList.remove('ok', 'err'); }
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                if (!this.active) { stream.getTracks().forEach(t => t.stop()); return; }
+                this._micStream = stream;
+                const AC = window.AudioContext || window.webkitAudioContext;
+                const ctx = new AC();
+                this._micCtx = ctx;
+                const src = ctx.createMediaStreamSource(stream);
+                const an = ctx.createAnalyser();
+                an.fftSize = 256;
+                src.connect(an);
+                const bins = new Uint8Array(an.frequencyBinCount);
+                let heardVoice = false;
+                if (st) st.innerText = 'Mic live — hum "AUM" to verify signal!';
+                const tick = () => {
+                    if (!this.active || !this._micStream) return;
+                    an.getByteFrequencyData(bins);
+                    let sum = 0;
+                    for (let i = 2; i < 30; i++) sum += bins[i];
+                    const avg = sum / 28;
+                    if (avg > 18 && !heardVoice) {
+                        heardVoice = true;
+                        if (st) { st.innerText = '✓ MICROPHONE LIVE & CLEAR — READY FOR RESONANCE SANCTUARY!'; st.classList.add('ok'); }
+                    }
+                    if (barsEl) {
+                        const segs = barsEl.children;
+                        for (let i = 0; i < segs.length; i++) {
+                            const v = bins[2 + i * 2] || 0;
+                            segs[i].style.height = Math.max(14, Math.min(100, Math.round((v / 200) * 100))) + '%';
+                            segs[i].classList.toggle('hot', v > 42);
+                        }
+                    }
+                    this._micRaf = requestAnimationFrame(tick);
+                };
+                tick();
+            } catch (err) {
+                if (st) { st.innerText = 'Mic blocked — allow access or use SPACE / Arms Up fallback inside Sanctuary.'; st.classList.add('err'); }
+            }
+        },
+
+        _stopMicTest() {
+            if (this._micRaf) { cancelAnimationFrame(this._micRaf); this._micRaf = null; }
+            if (this._micStream) {
+                try { this._micStream.getTracks().forEach(t => t.stop()); } catch (_) {}
+                this._micStream = null;
+            }
+            if (this._micCtx) {
+                try { this._micCtx.close(); } catch (_) {}
+                this._micCtx = null;
+            }
+        },
+
         toggleSkipSeen(checked) {
             setSkipSeen(!!checked);
         },
@@ -332,6 +408,7 @@
         },
 
         close() {
+            this._stopMicTest();
             this.active = false;
             this._gameFile = null;
             this._onStart = null;

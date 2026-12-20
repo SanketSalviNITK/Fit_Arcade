@@ -306,6 +306,14 @@
                         <span id="plan-duration" class="duration-pill">~8 MIN</span>
                     </div>
 
+                    <div id="circuit-preset-pills" class="circuit-preset-pills" role="group" aria-label="Workout preset">
+                        <button type="button" class="preset-pill active" data-preset="full" onclick="setCircuitPreset('full')">FULL-BODY</button>
+                        <button type="button" class="preset-pill" data-preset="upper" onclick="setCircuitPreset('upper')">UPPER HIIT</button>
+                        <button type="button" class="preset-pill" data-preset="lower" onclick="setCircuitPreset('lower')">LEGS &amp; CARDIO</button>
+                        <button type="button" class="preset-pill" data-preset="desk" onclick="setCircuitPreset('desk')">DESK RESET</button>
+                        <button type="button" class="preset-pill" data-preset="zen" onclick="setCircuitPreset('zen')">ZEN FLOW</button>
+                    </div>
+
                     <div class="circuit-hero-controls">
                         <div class="hero-control-group">
                             <span class="pdc-label">LENGTH</span>
@@ -350,6 +358,19 @@
                         <div class="prog-stat"><span id="prog-workouts">0</span><label>SESSIONS</label></div>
                         <div class="prog-stat"><span id="prog-reps">0</span><label>REPS</label></div>
                         <div class="prog-stat"><span id="prog-cal">0</span><label>KCAL</label></div>
+                    </div>
+                    <div id="daily-challenge-box" class="daily-challenge-box">
+                        <div class="daily-top">
+                            <span class="daily-kicker">DAILY CHALLENGE</span>
+                            <span id="daily-reward" class="daily-reward">+150 XP</span>
+                        </div>
+                        <div id="daily-title" class="daily-title">Perform 25 Full-Body Reps</div>
+                        <div class="daily-bar"><div id="daily-bar-fill" class="daily-bar-fill"></div></div>
+                        <div id="daily-progress-text" class="daily-progress-text">0 / 25</div>
+                    </div>
+                    <div class="prog-actions-row">
+                        <button type="button" class="btn-ghost compact-btn" onclick="openAnalyticsModal('stats')">STATS &amp; EXPORT</button>
+                        <button type="button" id="btn-trophies-open" class="btn-ghost compact-btn accent-amber" onclick="openAnalyticsModal('badges')">TROPHIES (0/12)</button>
                     </div>
                     <div id="prog-history" class="prog-history"></div>
                 </div>
@@ -442,7 +463,7 @@
                     <div class="arcade-panel plan-panel">
                         <div class="panel-header">
                             <span>CIRCUIT SEQUENCE</span>
-                            <span class="panel-tag">8 STAGES</span>
+                            <span id="plan-stage-count" class="panel-tag">8 STAGES</span>
                         </div>
                         <div id="plan-phases" class="plan-phases"></div>
                     </div>
@@ -709,6 +730,13 @@
                 REVIEW MOVES &amp; PRESS SPACE TO LAUNCH
             </div>
 
+            <!-- Inline Pre-Flight Mic Check (shown for Chapter 9 Resonance Sanctuary) -->
+            <div class="brief-mic-box" id="brief-mic-box" style="display: none;">
+                <button type="button" class="btn-arcade compact" onclick="MissionBriefing.testMic()">ENABLE &amp; TEST MIC</button>
+                <div class="brief-mic-bars" id="brief-mic-bars" aria-hidden="true"></div>
+                <span class="brief-mic-status" id="brief-mic-status">Test your microphone before the 5× AUM breath cycle begins.</span>
+            </div>
+
             <div class="brief-moves-grid" id="brief-moves-grid"></div>
 
             <div class="brief-footer">
@@ -755,6 +783,38 @@
         </div>
     </div>
 
+    <!-- Workout Analytics & Trophy Case Modal -->
+    <div id="analytics-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="an-title">
+        <div class="arcade-panel analytics-panel">
+            <div class="panel-header">
+                <span id="an-title">WORKOUT ANALYTICS &amp; TROPHY CASE</span>
+                <button type="button" class="btn-ghost danger" onclick="closeAnalyticsModal()">CLOSE</button>
+            </div>
+            <div class="an-tabs" role="tablist">
+                <button type="button" class="an-tab active" data-an-tab="stats" onclick="switchAnalyticsTab('stats')">ANALYTICS &amp; HISTORY</button>
+                <button type="button" class="an-tab" data-an-tab="badges" onclick="switchAnalyticsTab('badges')">ACHIEVEMENTS (<span id="an-badge-count">0/12</span>)</button>
+            </div>
+            <div id="an-pane-stats" class="an-pane active">
+                <div id="an-kpi-row" class="an-kpi-row"></div>
+                <div class="an-chart-card">
+                    <div class="an-chart-head">RECENT WORKOUTS — REPS &amp; CALORIES TREND</div>
+                    <div id="an-svg-chart" class="an-svg-chart"></div>
+                </div>
+                <div id="an-bests-list" class="an-bests-list"></div>
+                <div class="an-export-row">
+                    <button type="button" class="btn-arcade yellow compact" onclick="exportWorkoutsCSV()">EXPORT CSV</button>
+                    <button type="button" class="btn-ghost" onclick="exportWorkoutsJSON()">EXPORT JSON BACKUP</button>
+                </div>
+            </div>
+            <div id="an-pane-badges" class="an-pane">
+                <div id="an-badges-grid" class="an-badges-grid"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Live Achievement & Daily Challenge Toast Stack -->
+    <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+
     <!-- Application scripts -->
     <script src="js/utils/audio.js"></script>
     <script src="js/pose-detector.js"></script>
@@ -764,6 +824,7 @@
     <script src="js/personalize.js"></script>
     <script src="js/store.js"></script>
     <script src="js/sheets-backend.js"></script>
+    <script src="js/engagement.js"></script>
     <script src="js/hero-sprites.js"></script>
     <script src="js/move-demo.js"></script>
     <script src="js/game-audio.js"></script>

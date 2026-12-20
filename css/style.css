@@ -1639,6 +1639,171 @@ kbd {
     border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
+/* Circuit Presets Strip */
+.circuit-preset-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin: 0.25rem 0 0.85rem;
+}
+.preset-pill {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    padding: 0.3rem 0.62rem;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(11, 16, 28, 0.72);
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: all 0.16s ease;
+}
+.preset-pill:hover { border-color: var(--accent-cyan); color: var(--text-primary); }
+.preset-pill.active {
+    background: rgba(0, 229, 255, 0.14);
+    border-color: var(--accent-cyan);
+    color: var(--accent-cyan);
+}
+
+/* Daily Challenge + Stats/Trophies Row */
+.daily-challenge-box {
+    background: rgba(0, 229, 255, 0.05);
+    border: 1px solid rgba(0, 229, 255, 0.24);
+    border-radius: 8px;
+    padding: 0.55rem 0.7rem;
+    margin: 0.6rem 0 0.55rem;
+}
+.daily-challenge-box.done {
+    background: rgba(34, 229, 139, 0.08);
+    border-color: rgba(34, 229, 139, 0.5);
+}
+.daily-top { display: flex; justify-content: space-between; align-items: center; font-family: var(--font-mono); font-size: 0.64rem; font-weight: 700; letter-spacing: 0.06em; }
+.daily-kicker { color: var(--accent-cyan); }
+.daily-challenge-box.done .daily-kicker { color: #22e58b; }
+.daily-reward { color: var(--accent-amber); }
+.daily-title { font-size: 0.78rem; font-weight: 600; color: var(--text-primary); margin: 0.2rem 0 0.35rem; }
+.daily-bar { height: 5px; background: rgba(255, 255, 255, 0.08); border-radius: 999px; overflow: hidden; }
+.daily-bar-fill { height: 100%; width: 0%; background: var(--accent-cyan); transition: width 0.3s ease; }
+.daily-challenge-box.done .daily-bar-fill { background: #22e58b; }
+.daily-progress-text { margin-top: 0.22rem; font-family: var(--font-mono); font-size: 0.64rem; color: var(--text-muted); text-align: right; }
+.prog-actions-row { display: flex; gap: 0.45rem; margin-bottom: 0.45rem; }
+.prog-actions-row .compact-btn { flex: 1; justify-content: center; font-size: 0.66rem; padding: 0.36rem 0.5rem; }
+
+/* Inline Chapter 9 Mic Pre-Flight Check */
+.brief-mic-box {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    padding: 0.55rem 0.8rem;
+    border-radius: 8px;
+    background: rgba(34, 229, 139, 0.07);
+    border: 1px solid rgba(34, 229, 139, 0.35);
+}
+.brief-mic-box .btn-arcade { width: auto; flex-shrink: 0; }
+.brief-mic-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 3px;
+    height: 24px;
+    width: 84px;
+}
+.mic-bar-seg {
+    flex: 1;
+    height: 18%;
+    border-radius: 2px;
+    background: rgba(0, 229, 255, 0.45);
+    transition: height 0.06s linear;
+}
+.mic-bar-seg.hot { background: #22e58b; }
+.brief-mic-status { font-family: var(--font-mono); font-size: 0.72rem; color: var(--text-secondary); flex: 1; min-width: 180px; }
+.brief-mic-status.ok { color: #22e58b; font-weight: 700; }
+.brief-mic-status.err { color: #ffb800; }
+
+/* Workout Analytics & Trophy Case Modal */
+.analytics-panel {
+    width: min(94vw, 720px);
+    max-height: 88vh;
+    overflow-y: auto;
+    padding: 1.25rem 1.45rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+}
+.an-tabs { display: flex; gap: 0.45rem; border-bottom: 1px solid rgba(255, 255, 255, 0.1); padding-bottom: 0.55rem; }
+.an-tab {
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    font-weight: 700;
+    padding: 0.4rem 0.8rem;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+}
+.an-tab.active { background: rgba(0, 229, 255, 0.12); border-color: rgba(0, 229, 255, 0.45); color: var(--accent-cyan); }
+.an-pane { display: none; flex-direction: column; gap: 0.85rem; }
+.an-pane.active { display: flex; }
+.an-kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.6rem; }
+.an-kpi { background: #0a0f1c; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 0.65rem; text-align: center; }
+.an-kpi span { display: block; font-family: var(--font-mono); font-size: 1rem; font-weight: 700; color: var(--accent-cyan); }
+.an-kpi label { font-family: var(--font-mono); font-size: 0.62rem; color: var(--text-muted); }
+.an-chart-card { background: #0a0f1c; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 0.75rem; }
+.an-chart-head { font-family: var(--font-mono); font-size: 0.68rem; font-weight: 700; letter-spacing: 0.06em; color: var(--text-muted); margin-bottom: 0.45rem; }
+.an-bests-list { display: flex; flex-direction: column; gap: 0.35rem; }
+.an-best-row { display: flex; justify-content: space-between; padding: 0.42rem 0.65rem; border-radius: 6px; background: #0a0f1c; border: 1px solid rgba(255, 255, 255, 0.06); font-family: var(--font-mono); font-size: 0.76rem; }
+.an-best-row strong { color: var(--accent-amber); }
+.an-export-row { display: flex; gap: 0.55rem; flex-wrap: wrap; align-items: center; }
+.an-export-row .btn-arcade { width: auto; }
+.an-badges-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.65rem; }
+.an-badge-card {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.65rem 0.75rem;
+    border-radius: 9px;
+    background: #0a0f1c;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.an-badge-card.locked { opacity: 0.52; filter: grayscale(0.7); }
+.an-badge-card.unlocked { border-color: rgba(255, 184, 0, 0.55); background: rgba(255, 184, 0, 0.06); }
+.an-badge-icon { font-size: 1.5rem; flex-shrink: 0; }
+.an-badge-name { font-family: var(--font-mono); font-size: 0.78rem; font-weight: 700; color: var(--text-primary); }
+.an-badge-desc { font-size: 0.72rem; color: var(--text-muted); margin: 0.1rem 0; }
+.an-badge-state { font-family: var(--font-mono); font-size: 0.64rem; color: var(--accent-amber); font-weight: 700; }
+
+/* Live Floating Achievement Toast Stack */
+.toast-stack {
+    position: fixed;
+    right: 1.1rem;
+    bottom: 1.1rem;
+    z-index: 95;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    pointer-events: none;
+}
+.arcade-toast {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.68rem 0.9rem;
+    border-radius: 10px;
+    background: rgba(10, 15, 28, 0.96);
+    border: 1px solid var(--accent-amber);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    transform: translateX(120%);
+    opacity: 0;
+    transition: transform 0.28s cubic-bezier(0.2, 0.9, 0.2, 1), opacity 0.25s ease;
+    max-width: 340px;
+}
+.arcade-toast.show { transform: translateX(0); opacity: 1; }
+.toast-icon { font-size: 1.35rem; }
+.toast-title { font-family: var(--font-mono); font-size: 0.74rem; font-weight: 700; color: var(--accent-amber); }
+.toast-sub { font-size: 0.74rem; color: var(--text-secondary); }
+
 @media (max-width: 900px) {
     .story-banner { flex-direction: column; align-items: flex-start; }
     .story-chapter-list { grid-template-columns: repeat(2, 1fr); }

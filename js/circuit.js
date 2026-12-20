@@ -4,25 +4,118 @@
  * duration, random vs. rhythmic pacing, and session-level stat tracking.
  */
 
-const WORKOUT_PROGRAM = {
-    name: 'FULL-BODY INTERMEDIATE',
-    phases: [
-        { name: 'WARM-UP', color: 'var(--success-green)', work: 30, rest: 12, target: 0.40, games: [
-            { file: 'games/jetpack-flappy.html',   exercise: 'ARM FLAPS & BLASTS',      target: 'Shoulders / Upper Back' },
-            { file: 'games/hoverboard-alley.html', exercise: 'CONTINUOUS LEAN CARVES',  target: 'Obliques / Balance' },
-            { file: 'games/industrial-rope.html',  exercise: 'LAT PULLS & HIGH KNEES',  target: 'Back / Biceps / Cardio' }
-        ]},
-        { name: 'HIIT', color: 'var(--primary-neon-pink)', work: 38, rest: 18, target: 0.62, games: [
-            { file: 'games/rooftop-runner.html', exercise: 'PARKOUR HIIT (JUMP / SLIDE / PUNCH)', target: 'Legs / Full Body' },
-            { file: 'games/street-brawler.html', exercise: '5-MOVE COMBAT (JAB / UPPERCUT / KICK)', target: 'Upper Body / Core' },
-            { file: 'games/wall-climber.html',   exercise: 'WALL LEAPS & GUARD BLOCKS',           target: 'Shoulders / Plyo' },
-            { file: 'games/cyber-train.html',    exercise: 'SUPERMAN THRUSTS & SQUAT HOLDS',      target: 'Chest / Core / Legs' }
-        ]},
-        { name: 'COOL-DOWN', color: 'var(--primary-cyan)', work: 45, rest: 10, target: 0.25, games: [
-            { file: 'games/resonance-sanctuary.html', exercise: 'rPPG HEART RATE & 5× AUM BREATH', target: 'Autonomic Recovery' }
-        ]}
-    ]
+const CIRCUIT_PRESETS = {
+    full: {
+        id: 'full',
+        label: 'FULL-BODY',
+        name: 'FULL-BODY INTERMEDIATE',
+        phases: [
+            { name: 'WARM-UP', color: 'var(--success-green)', work: 30, rest: 12, target: 0.40, games: [
+                { file: 'games/jetpack-flappy.html',   exercise: 'ARM FLAPS & BLASTS',      target: 'Shoulders / Upper Back' },
+                { file: 'games/hoverboard-alley.html', exercise: 'CONTINUOUS LEAN CARVES',  target: 'Obliques / Balance' },
+                { file: 'games/industrial-rope.html',  exercise: 'LAT PULLS & HIGH KNEES',  target: 'Back / Biceps / Cardio' }
+            ]},
+            { name: 'HIIT', color: 'var(--primary-neon-pink)', work: 38, rest: 18, target: 0.62, games: [
+                { file: 'games/rooftop-runner.html', exercise: 'PARKOUR HIIT (JUMP / SLIDE / PUNCH)', target: 'Legs / Full Body' },
+                { file: 'games/street-brawler.html', exercise: '5-MOVE COMBAT (JAB / UPPERCUT / KICK)', target: 'Upper Body / Core' },
+                { file: 'games/wall-climber.html',   exercise: 'WALL LEAPS & GUARD BLOCKS',           target: 'Shoulders / Plyo' },
+                { file: 'games/cyber-train.html',    exercise: 'SUPERMAN THRUSTS & SQUAT HOLDS',      target: 'Chest / Core / Legs' }
+            ]},
+            { name: 'COOL-DOWN', color: 'var(--primary-cyan)', work: 45, rest: 10, target: 0.25, games: [
+                { file: 'games/resonance-sanctuary.html', exercise: 'rPPG HEART RATE & 5× AUM BREATH', target: 'Autonomic Recovery' }
+            ]}
+        ]
+    },
+    upper: {
+        id: 'upper',
+        label: 'UPPER HIIT',
+        name: 'UPPER BODY & BACK HIIT',
+        phases: [
+            { name: 'WARM-UP', color: 'var(--success-green)', work: 30, rest: 10, target: 0.42, games: [
+                { file: 'games/jetpack-flappy.html',  exercise: 'ARM FLAPS & BLASTS',     target: 'Shoulders / Upper Back' },
+                { file: 'games/industrial-rope.html', exercise: 'LAT PULL-DOWNS & CURLS', target: 'Lats / Biceps' }
+            ]},
+            { name: 'HIIT', color: 'var(--primary-neon-pink)', work: 40, rest: 16, target: 0.65, games: [
+                { file: 'games/street-brawler.html', exercise: 'JAB / UPPERCUT / GUARD',   target: 'Arms / Chest / Core' },
+                { file: 'games/wall-climber.html',   exercise: 'PIPE CLIMBS & GUARD',      target: 'Shoulders / Back' },
+                { file: 'games/cyber-train.html',    exercise: 'SUPERMAN CHEST THRUSTS',   target: 'Chest / Core' }
+            ]}
+        ]
+    },
+    lower: {
+        id: 'lower',
+        label: 'LEGS & CARDIO',
+        name: 'LEGS, CORE & CARDIO BLAST',
+        phases: [
+            { name: 'WARM-UP', color: 'var(--success-green)', work: 30, rest: 10, target: 0.42, games: [
+                { file: 'games/hoverboard-alley.html', exercise: 'CONTINUOUS LEAN CARVES', target: 'Obliques / Balance' },
+                { file: 'games/industrial-rope.html',  exercise: 'HIGH KNEES CARDIO',      target: 'Hip Flexors / Cardio' }
+            ]},
+            { name: 'HIIT', color: 'var(--primary-neon-pink)', work: 40, rest: 16, target: 0.65, games: [
+                { file: 'games/rooftop-runner.html', exercise: 'JUMPS & SQUAT SLIDES', target: 'Quads / Glutes' },
+                { file: 'games/cyber-train.html',    exercise: 'WIDE SUMO SQUAT HOLDS', target: 'Legs / Core' }
+            ]},
+            { name: 'COOL-DOWN', color: 'var(--primary-cyan)', work: 40, rest: 8, target: 0.25, games: [
+                { file: 'games/resonance-sanctuary.html', exercise: 'rPPG & AUM RECOVERY', target: 'Heart-Rate Drop' }
+            ]}
+        ]
+    },
+    desk: {
+        id: 'desk',
+        label: 'DESK RESET',
+        name: '5-MIN SEATED-FRIENDLY DESK RESET',
+        phases: [
+            { name: 'MOBILITY', color: 'var(--success-green)', work: 30, rest: 10, target: 0.38, games: [
+                { file: 'games/jetpack-flappy.html', exercise: 'SHOULDER ARM FLAPS', target: 'Posture / Delts' },
+                { file: 'games/street-brawler.html', exercise: 'UPPER BODY JABS',    target: 'Circulation / Arms' }
+            ]},
+            { name: 'BREATHE', color: 'var(--primary-cyan)', work: 45, rest: 8, target: 0.22, games: [
+                { file: 'games/resonance-sanctuary.html', exercise: '5× AUM STRESS RESET', target: 'Focus / Calm HR' }
+            ]}
+        ]
+    },
+    zen: {
+        id: 'zen',
+        label: 'ZEN FLOW',
+        name: 'GENTLE BALANCE & AUM COOL-DOWN',
+        phases: [
+            { name: 'FLOW', color: 'var(--success-green)', work: 30, rest: 10, target: 0.30, games: [
+                { file: 'games/hoverboard-alley.html', exercise: 'GENTLE TORSO BALANCE', target: 'Core Mobility' }
+            ]},
+            { name: 'SANCTUARY', color: 'var(--primary-cyan)', work: 60, rest: 8, target: 0.20, games: [
+                { file: 'games/resonance-sanctuary.html', exercise: 'rPPG HEART RATE & 5× AUM', target: 'Vagal Recovery' }
+            ]}
+        ]
+    }
 };
+
+let activeCircuitPreset = (() => {
+    try {
+        const saved = localStorage.getItem('fitarcade.circuitPreset');
+        if (saved && CIRCUIT_PRESETS[saved]) return saved;
+    } catch (_) {}
+    return 'full';
+})();
+
+let WORKOUT_PROGRAM = CIRCUIT_PRESETS[activeCircuitPreset];
+
+function setCircuitPreset(presetId) {
+    if (!CIRCUIT_PRESETS[presetId]) return;
+    activeCircuitPreset = presetId;
+    WORKOUT_PROGRAM = CIRCUIT_PRESETS[presetId];
+    try { localStorage.setItem('fitarcade.circuitPreset', presetId); } catch (_) {}
+    if (typeof audio !== 'undefined') audio.playClick();
+    renderCircuitPresets();
+    renderPlan();
+}
+
+function renderCircuitPresets() {
+    const host = document.getElementById('circuit-preset-pills');
+    if (!host) return;
+    host.querySelectorAll('.preset-pill').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.preset === activeCircuitPreset);
+    });
+}
 
 let circuitActive = false;
 let circuitPaused = false;
@@ -280,9 +373,10 @@ function renderPlan() {
     const host = document.getElementById('plan-phases');
     if (!host || typeof WORKOUT_PROGRAM === 'undefined') return;
     let total = 0;
+    let stageCount = 0;
     host.innerHTML = WORKOUT_PROGRAM.phases.map(phase => {
         const w = scaledWork(phase.work), r = scaledRest(phase.rest);
-        phase.games.forEach(() => { total += w + r; });
+        phase.games.forEach(() => { total += w + r; stageCount++; });
         const ex = phase.games.map(g =>
             '<div class="plan-ex"><span>' + g.exercise + '</span><small>' + g.target + '</small></div>'
         ).join('');
@@ -290,7 +384,10 @@ function renderPlan() {
             '<div class="plan-phase-name">' + phase.name + ' &middot; ' + w + 's work</div>' + ex + '</div>';
     }).join('');
     const durEl = document.getElementById('plan-duration');
-    if (durEl) durEl.innerText = '~' + Math.round(total / 60) + ' MIN';
+    if (durEl) durEl.innerText = '~' + Math.max(1, Math.round(total / 60)) + ' MIN';
+    const countEl = document.getElementById('plan-stage-count');
+    if (countEl) countEl.innerText = stageCount + (stageCount === 1 ? ' STAGE' : ' STAGES');
     const inp = document.getElementById('input-duration');
     if (inp && document.activeElement !== inp) inp.value = circuitTargetMin;
+    renderCircuitPresets();
 }

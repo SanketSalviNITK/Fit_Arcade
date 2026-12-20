@@ -55,6 +55,37 @@ function recordWorkout(stats) {
         }).catch(() => {});
     }
 
+    // Daily Challenge & Achievement Badge evaluation
+    if (typeof Engagement !== 'undefined') {
+        const dailyRes = Engagement.updateDailyProgress({
+            reps: stats.reps || 0,
+            kcal,
+            score: stats.score || 0,
+            sessions: 1
+        });
+        if (dailyRes.justCompleted) {
+            prog.xp += dailyRes.challenge.xp;
+            prog.level = levelInfo(prog.xp).level;
+            Store.saveProgress(prog);
+            Engagement.showToast('DAILY CHALLENGE COMPLETE!', `${dailyRes.challenge.title} (+${dailyRes.challenge.xp} XP)`, '🎯');
+        }
+        const story = (typeof StoryEngine !== 'undefined' && StoryEngine.loadProgress) ? StoryEngine.loadProgress() : {};
+        const achRes = Engagement.evaluateAchievements({
+            progress: prog,
+            bestScores: Store.getBestScores ? Store.getBestScores() : {},
+            story
+        });
+        if (achRes.newlyUnlocked.length > 0) {
+            prog.xp += achRes.newlyUnlocked.length * 50;
+            prog.level = levelInfo(prog.xp).level;
+            Store.saveProgress(prog);
+            achRes.newlyUnlocked.forEach((b) => {
+                Engagement.showToast(`BADGE UNLOCKED: ${b.name}`, `${b.desc} (+50 XP)`, b.icon);
+            });
+        }
+        if (typeof renderEngagementHub === 'function') renderEngagementHub();
+    }
+
     return { xpEarned, leveledUp: prog.level > oldLevel, oldLevel, newLevel: prog.level, progress: prog };
 }
 

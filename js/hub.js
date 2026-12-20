@@ -714,6 +714,7 @@ function quitMVP() {
     renderGameGrid();
     if (typeof renderStoryHubState === 'function') renderStoryHubState();
     if (typeof renderProgress === 'function') renderProgress();
+    if (typeof renderEngagementHub === 'function') renderEngagementHub();
     if (typeof renderPlan === 'function') renderPlan();
     if (typeof renderRhythmToggle === 'function') renderRhythmToggle();
 })();
@@ -952,4 +953,149 @@ async function refreshLeaderboard() {
             <span class="lb-score">${Number(row.score || 0).toLocaleString()}</span>
         </div>
     `).join('');
+}
+
+// ---- Daily Challenge, Workout Analytics & Trophy Case UI ----
+function renderEngagementHub() {
+    if (typeof Engagement === 'undefined') return;
+    const ch = Engagement.getDailyChallenge();
+    const st = Engagement.loadDailyState();
+    const cur = Math.min(ch.target, Number(st[ch.metric]) || 0);
+    const pct = Math.min(100, Math.round((cur / ch.target) * 100));
+
+    const box = document.getElementById('daily-challenge-box');
+    const title = document.getElementById('daily-title');
+    const rew = document.getElementById('daily-reward');
+    const fill = document.getElementById('daily-bar-fill');
+    const txt = document.getElementById('daily-progress-text');
+
+    if (box) box.classList.toggle('done', !!st.claimed);
+    if (title) title.innerText = ch.title;
+    if (rew) rew.innerText = st.claimed ? 'CLAIMED ✓' : `+${ch.xp} XP`;
+    if (fill) fill.style.width = pct + '%';
+    if (txt) txt.innerText = st.claimed ? `${ch.target} / ${ch.target} · COMPLETE` : `${cur} / ${ch.target}`;
+
+    const unlocked = Engagement.loadAchievements();
+    const count = Object.keys(unlocked).length;
+    const total = Engagement.ACHIEVEMENTS.length;
+    const btnT = document.getElementById('btn-trophies-open');
+    if (btnT) btnT.innerText = `TROPHIES (${count}/${total})`;
+    const anCnt = document.getElementById('an-badge-count');
+    if (anCnt) anCnt.innerText = `${count}/${total}`;
+}
+
+function openAnalyticsModal(tab) {
+    renderAnalyticsContent();
+    switchAnalyticsTab(tab || 'stats');
+    const modal = document.getElementById('analytics-modal');
+    if (modal) modal.classList.add('active');
+    if (typeof audio !== 'undefined') audio.playClick();
+}
+
+function closeAnalyticsModal() {
+    const modal = document.getElementById('analytics-modal');
+    if (modal) modal.classList.remove('active');
+    if (typeof audio !== 'undefined') audio.playClick();
+}
+
+function switchAnalyticsTab(tab) {
+    document.querySelectorAll('.an-tab').forEach(b => b.classList.toggle('active', b.dataset.anTab === tab));
+    document.querySelectorAll('.an-pane').forEach(p => p.classList.toggle('active', p.id === `an-pane-${tab}`));
+}
+
+function renderAnalyticsContent() {
+    if (typeof Engagement === 'undefined' || typeof Store === 'undefined') return;
+    const hist = Store.getHistory();
+    const bests = Store.getBestScores ? Store.getBestScores() : {};
+    const an = Engagement.computeAnalytics(hist, bests);
+
+    const kpi = document.getElementById('an-kpi-row');
+    if (kpi) {
+        kpi.innerHTML = [
+            { l: 'SESSIONS', v: an.totalSessions },
+            { l: 'TOTAL REPS', v: an.totalReps.toLocaleString() },
+            { l: 'CALORIES', v: `${an.totalKcal} kcal` },
+            { l: 'AVG / PEAK HR', v: an.meanHR ? `${an.meanHR} / ${an.peakHR}` : '-- bpm' }
+        ].map(x => `<div class="an-kpi"><span>${x.v}</span><label>${x.l}</label></div>`).join('');
+    }
+
+    // Crisp inline SVG Bar + Trend Chart of recent sessions
+    const chartEl = document.getElementById('an-svg-chart');
+    if (chartEl) {
+        if (!an.recent.length) {
+            chartEl.innerHTML = '<div class="lb-empty">Complete a workout to populate your reps &amp; calorie trend chart.</div>';
+        } else {
+            const W = 520, H = 138, pad = 22;
+            const maxR = Math.max(10, ...an.recent.map(r => Number(r.reps) || 0));
+            const step = (W - pad * 2) / Math.max(1, an.recent.length);
+            const bw = Math.max(12, Math.min(28, step * 0.56));
+            const bars = an.recent.map((r, i) => {
+                const val = Number(r.reps) || 0;
+                const bh = Math.max(4, Math.round((val / maxR) * (H - 42)));
+                const x = Math.round(pad + i * step + (step - bw) / 2);
+                const y = H - 22 - bh;
+                const dLbl = String(r.date || '').slice(5);
+                return `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="3" fill="#00e5ff" opacity="0.82"/>
+                        <text x="${x + bw / 2}" y="${y - 4}" text-anchor="middle" fill="#ffb800" font-size="9" font-family="monospace">${val}</text>
+                        <text x="${x + bw / 2}" y="${H - 6}" text-anchor="middle" fill="#8b95b2" font-size="9" font-family="monospace">${dLbl}</text>`;
+            }).join('');
+            chartEl.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="Recent reps chart">${bars}</svg>`;
+        }
+    }
+
+    const bestsEl = document.getElementById('an-bests-list');
+    if (bestsEl) {
+        bestsEl.innerHTML = an.topGames.length
+            ? '<div class="an-chart-head">PERSONAL BESTS BY STAGE</div>' + an.topGames.map(([f, sc]) => {
+                const title = (typeof GAME_META !== 'undefined' && GAME_META[f] && GAME_META[f].title) || f;
+                return `<div class="an-best-row"><span>${title}</span><strong>${Number(sc).toLocaleString()}</strong></div>`;
+            }).join('')
+            : '';
+    }
+
+    const unlocked = Engagement.loadAchievements();
+    const grid = document.getElementById('an-badges-grid');
+    if (grid) {
+        grid.innerHTML = Engagement.ACHIEVEMENTS.map(b => {
+            const ts = unlocked[b.id];
+            return `
+                <div class="an-badge-card ${ts ? 'unlocked' : 'locked'}">
+                    <span class="an-badge-icon">${b.icon}</span>
+                    <div class="an-badge-info">
+                        <div class="an-badge-name">${b.name}</div>
+                        <div class="an-badge-desc">${b.desc}</div>
+                        <div class="an-badge-state">${ts ? 'UNLOCKED ✓' : 'LOCKED'}</div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+    renderEngagementHub();
+}
+
+function _downloadBlob(content, mime, filename) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function exportWorkoutsCSV() {
+    if (typeof Engagement === 'undefined' || typeof Store === 'undefined') return;
+    _downloadBlob(Engagement.toCSV(Store.getHistory()), 'text/csv;charset=utf-8', 'fit-arcade-workouts.csv');
+}
+
+function exportWorkoutsJSON() {
+    if (typeof Store === 'undefined') return;
+    const payload = {
+        exportedAt: new Date().toISOString(),
+        progress: Store.getProgress(),
+        bestScores: Store.getBestScores ? Store.getBestScores() : {},
+        story: (typeof StoryEngine !== 'undefined') ? StoryEngine.loadProgress() : {},
+        achievements: (typeof Engagement !== 'undefined') ? Engagement.loadAchievements() : {},
+        history: Store.getHistory()
+    };
+    _downloadBlob(JSON.stringify(payload, null, 2), 'application/json', 'fit-arcade-backup.json');
 }

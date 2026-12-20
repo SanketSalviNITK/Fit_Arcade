@@ -985,6 +985,25 @@
             const prog = unlockChapter(loadProgress(), nextIdx, STORY_CAMPAIGN.chapters.length, undefined, stars);
             if (typeof renderStoryHubState === 'function') renderStoryHubState(prog);
             if (typeof renderGameGrid === 'function') renderGameGrid();
+            if (typeof Engagement !== 'undefined' && typeof Store !== 'undefined') {
+                const dailyRes = Engagement.updateDailyProgress({ chapters: 1, reps, score: sc });
+                if (dailyRes.justCompleted) {
+                    const p = Store.getProgress();
+                    p.xp = (p.xp || 0) + dailyRes.challenge.xp;
+                    if (typeof levelInfo === 'function') p.level = levelInfo(p.xp).level;
+                    Store.saveProgress(p);
+                    Engagement.showToast('DAILY CHALLENGE COMPLETE!', `${dailyRes.challenge.title} (+${dailyRes.challenge.xp} XP)`, '🎯');
+                }
+                const achRes = Engagement.evaluateAchievements({
+                    progress: Store.getProgress(),
+                    bestScores: Store.getBestScores ? Store.getBestScores() : {},
+                    story: prog
+                });
+                achRes.newlyUnlocked.forEach((b) => {
+                    Engagement.showToast(`BADGE UNLOCKED: ${b.name}`, `${b.desc} (+50 XP)`, b.icon);
+                });
+                if (typeof renderEngagementHub === 'function') renderEngagementHub();
+            }
 
             const proceed = () => {
                 if (!this.active) return;

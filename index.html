@@ -147,7 +147,7 @@
             <div class="settings-sections">
                 <!-- Audio Controls -->
                 <div class="settings-group">
-                    <h3 class="settings-heading amber">AUDIO</h3>
+                    <h3 class="settings-heading amber">AUDIO &amp; CUTSCENES</h3>
                     <div class="slider-row">
                         <label for="slider-master-vol">MASTER VOLUME</label>
                         <input type="range" id="slider-master-vol" class="neon-slider" min="0" max="1" step="0.1" value="1">
@@ -155,6 +155,13 @@
                     <div class="slider-row">
                         <label for="slider-sfx-vol">SFX VOLUME</label>
                         <input type="range" id="slider-sfx-vol" class="neon-slider pink" min="0" max="1" step="0.1" value="1">
+                    </div>
+                    <div class="slider-row">
+                        <label for="select-cutscene-style">STORY CUTSCENE STYLE</label>
+                        <select id="select-cutscene-style" class="neon-number select-field" onchange="StoryEngine.setCutsceneStyle(this.value)">
+                            <option value="cinematic" selected>Arcane 2.5D</option>
+                            <option value="retro">16-Bit Retro</option>
+                        </select>
                     </div>
                 </div>
 
@@ -306,10 +313,14 @@
                     </div>
                     <h2 class="story-banner-title">OPERATION: CURE DRIVE — NOVA VS. VEX-9</h2>
                     <p class="story-banner-copy">
-                        Play all 9 stages as one continuous 16-bit story with animated cutscenes: recover the Cure Drive, storm the Mainframe, defeat VEX-9, and calm your heart rate in the Resonance Sanctuary.
+                        Play all 9 stages as one continuous voiced story campaign with Arcane 2.5D &amp; 16-bit cutscenes: recover the Cure Drive, storm the Mainframe, defeat VEX-9, and calm your heart rate in the Resonance Sanctuary.
                     </p>
                 </div>
                 <div class="story-banner-actions">
+                    <div class="mmc-seg" role="group" aria-label="Cutscene visual style">
+                        <button type="button" class="mmc-opt cutscene-style-btn active" data-cutscene-style="cinematic" onclick="StoryEngine.setCutsceneStyle('cinematic')" title="Arcane-style 2.5D painted key-art + voiceover">ARCANE 2.5D</button>
+                        <button type="button" class="mmc-opt cutscene-style-btn" data-cutscene-style="retro" onclick="StoryEngine.setCutsceneStyle('retro')" title="Classic 16-bit pixel sprite cutscenes + voiceover">16-BIT</button>
+                    </div>
                     <button type="button" id="btn-story-play" class="btn-arcade pink" onclick="startStoryFlow()">
                         <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
                         <span>PLAY STORY MODE</span>
@@ -521,12 +532,13 @@
                             </div>
                         </div>
 
-                        <!-- Live 16-Bit Story Cutscene Overlay (Prologue, Transitions, Epilogue) -->
+                        <!-- Live Story Cutscene Overlay (Arcane 2.5D Cinematic <-> 16-Bit Retro + Voiceover) -->
                         <div id="story-cutscene" class="story-cutscene">
                             <canvas id="story-canvas" width="800" height="600" onclick="CutscenePlayer.advance()"></canvas>
                             <div class="story-cutscene-bar">
+                                <button type="button" id="btn-cutscene-style-toggle" class="btn-ghost accent-amber" onclick="StoryEngine.toggleCutsceneStyle()">STYLE: ARCANE 2.5D</button>
                                 <button type="button" class="btn-ghost" onclick="CutscenePlayer.advance()">NEXT <kbd>SPACE</kbd></button>
-                                <button type="button" class="btn-ghost danger" onclick="CutscenePlayer.skip()">SKIP CUTSCENE</button>
+                                <button type="button" class="btn-ghost danger" onclick="CutscenePlayer.skip()">SKIP</button>
                             </div>
                         </div>
 

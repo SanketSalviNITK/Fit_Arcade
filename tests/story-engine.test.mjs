@@ -43,3 +43,40 @@ test('StoryEngine persists chapter unlocks and marks campaign complete after cha
     assert.equal(prog.completed, true);
     assert.equal(prog.unlocked, 8);
 });
+
+test('all 12 Arcane 2.5D cinematic plates, 2 portraits, and 21 voiceover MP3s exist on disk', () => {
+    const { get } = loadScripts(['js/story-data.js']);
+    const campaign = get('STORY_CAMPAIGN');
+    const scenes = [campaign.prologue];
+    for (const ch of campaign.chapters) {
+        scenes.push(ch.intro);
+        if (ch.postCutscene) scenes.push(ch.postCutscene);
+    }
+    scenes.push(campaign.epilogue);
+
+    assert.equal(scenes.length, 12);
+    assert.ok(fs.existsSync('assets/story/cinematic/portrait_nova_arcane.jpg'));
+    assert.ok(fs.existsSync('assets/story/cinematic/portrait_vex9_arcane.jpg'));
+
+    let voiceCount = 0;
+    for (const sc of scenes) {
+        assert.ok(fs.existsSync(`assets/story/cinematic/${sc.id}.jpg`), `missing Arcane plate: ${sc.id}.jpg`);
+        sc.beats.forEach((_b, idx) => {
+            assert.ok(fs.existsSync(`assets/audio/story/${sc.id}_${idx}.mp3`), `missing voice MP3: ${sc.id}_${idx}.mp3`);
+            voiceCount++;
+        });
+    }
+    assert.equal(voiceCount, 21);
+});
+
+test('StoryEngine cutscene style defaults to cinematic and persists retro toggle', () => {
+    const { get } = loadScripts(['js/story-engine.js']);
+    const E = get('StoryEngine');
+    const store = new Map();
+    const fakeLS = { getItem: (k) => store.get(k) || null, setItem: (k, v) => store.set(k, v) };
+
+    assert.equal(E.getCutsceneStyle(fakeLS), 'cinematic');
+    assert.equal(E.setCutsceneStyle('retro', fakeLS), 'retro');
+    assert.equal(E.getCutsceneStyle(fakeLS), 'retro');
+    assert.equal(E.setCutsceneStyle('cinematic', fakeLS), 'cinematic');
+});

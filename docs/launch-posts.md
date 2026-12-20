@@ -1,6 +1,6 @@
 # FIT-ARCADE — GitHub Launch & Distribution Kit
 
-Everything below is ready to copy-paste as soon as GitHub Pages is live at `https://sanketsalvinitk.github.io/Fit_Arcade/`.
+Everything below is ready to copy-paste as soon as GitHub Pages is live at `https://fitarcade.onlysanket.in`.
 
 ---
 
@@ -11,7 +11,7 @@ Everything below is ready to copy-paste as soon as GitHub Pages is live at `http
    - Scroll to **Social preview** → **Edit** → **Upload an image** → select `docs/media/social-preview.png` (`1280×640`).
 2. **About Section** (gear icon on right sidebar of repo home):
    - **Description:** `Turn any webcam into a 9-game 16-bit full-body fitness arcade with contactless rPPG heart rate, voiced Arcane 2.5D story cutscenes & a 21-day habit engine. 100% browser.`
-   - **Website:** `https://sanketsalvinitk.github.io/Fit_Arcade/`
+   - **Website:** `https://fitarcade.onlysanket.in`
    - **Topics (paste all):**
      `exergaming`, `mediapipe`, `computer-vision`, `rppg`, `phaser3`, `threejs`, `browser-game`, `fitness`, `pixel-art`, `gamification`, `javascript`, `web-audio`, `pwa`, `open-source-game`
 
@@ -21,7 +21,7 @@ Everything below is ready to copy-paste as soon as GitHub Pages is live at `http
 
 **Best timing:** Tuesday–Thursday, 18:30–20:30 IST (9:00–11:00 AM US Eastern).
 
-**URL:** `https://sanketsalvinitk.github.io/Fit_Arcade/`
+**URL:** `https://fitarcade.onlysanket.in`
 
 **Title:**
 > Show HN: FIT-ARCADE – 9-game webcam exergame deck with rPPG heart rate & 100% local pose tracking
@@ -52,7 +52,7 @@ Everything below is ready to copy-paste as soon as GitHub Pages is live at `http
 - `r/gamedev`: `Built 9 handcrafted 16-bit arcade games playable with full-body webcam moves OR keyboard — plus a voiced Story Mode and a 21-Day Boss Shield habit campaign [MIT Open Source]`
 
 **Top Comment:**
-> **Play live in browser (no install / works on keyboard too):** https://sanketsalvinitk.github.io/Fit_Arcade/
+> **Play live in browser (no install / works on keyboard too):** https://fitarcade.onlysanket.in
 > **Source code (MIT):** https://github.com/SanketSalviNITK/Fit_Arcade
 >
 > Everything (MediaPipe Pose, optical rPPG heart rate, and AUM microphone FFT) runs 100% locally in your browser — no video or audio ever leaves your device.
@@ -83,7 +83,7 @@ Everything below is ready to copy-paste as soon as GitHub Pages is live at `http
 > #OpenSource #ComputerVision #WebDev #Exergaming #HCI #JavaScript #MediaPipe #GameDev #FitnessTech
 
 **First Comment:**
-> ▶️ Play live (no install): https://sanketsalvinitk.github.io/Fit_Arcade/
+> ▶️ Play live (no install): https://fitarcade.onlysanket.in
 > ⭐ GitHub Repo (MIT): https://github.com/SanketSalviNITK/Fit_Arcade
 
 ---
@@ -95,7 +95,7 @@ Everything below is ready to copy-paste as soon as GitHub Pages is live at `http
 >
 > Zero hardware. Zero install. 100% in your browser.
 >
-> Play live: https://sanketsalvinitk.github.io/Fit_Arcade/
+> Play live: https://fitarcade.onlysanket.in
 
 **Tweet 2 (attach `docs/media/shot-guide-moves.jpg`):**
 > How it works under the hood:

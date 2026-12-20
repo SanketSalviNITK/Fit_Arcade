@@ -4,16 +4,18 @@
 
 **Turn any webcam into a 9-game 16-bit full-body fitness arcade — with contactless heart-rate sensing, voiced Arcane 2.5D story cutscenes, and a 21-day habit engine. Zero hardware. Zero install. 100% on-device.**
 
-[![Play Live](https://img.shields.io/badge/%E2%96%B6%20PLAY%20LIVE%20IN%20BROWSER-FFB800?style=for-the-badge&logo=googlechrome&logoColor=0b0e14)](https://sanketsalvinitk.github.io/Fit_Arcade/)
+[![Play Live](https://img.shields.io/badge/%E2%96%B6%20PLAY%20LIVE%20%C2%B7%20fitarcade.onlysanket.in-FFB800?style=for-the-badge&logo=googlechrome&logoColor=0b0e14)](https://fitarcade.onlysanket.in)
 [![GitHub Stars](https://img.shields.io/github/stars/SanketSalviNITK/Fit_Arcade?style=for-the-badge&color=00e5ff)](https://github.com/SanketSalviNITK/Fit_Arcade/stargazers)
 [![Tests](https://github.com/SanketSalviNITK/Fit_Arcade/actions/workflows/ci.yml/badge.svg)](https://github.com/SanketSalviNITK/Fit_Arcade/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22e58b.svg)](LICENSE)
 
 <br/>
 
-<a href="https://sanketsalvinitk.github.io/Fit_Arcade/">
+<a href="https://fitarcade.onlysanket.in">
   <img src="docs/media/readme-hero.gif" alt="FIT-ARCADE Gameplay, Arcane 2.5D Story Cutscenes, 21-Day Omega Protocol & Workout Analytics" width="800" />
 </a>
+
+**Play now:** <https://fitarcade.onlysanket.in> *(mirror: <https://sanketsalvinitk.github.io/Fit_Arcade/>)*
 
 *Stand in front of your webcam for full-body motion control (22 moves) + contactless forehead heart rate (rPPG), or switch to **Keyboard Mode** at your desk in one click.*
 

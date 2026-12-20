@@ -77,3 +77,20 @@ test('a throwing subscriber does not break other subscribers', () => {
     console.error = errLog;
     assert.equal(ok, true);
 });
+
+test('activeMoves from game ready filters rep counting to moves used by the active game', () => {
+    const { bus } = freshBus();
+    bus._onGameMessage({ data: { source: 'fitarcade-game', kind: 'ready', moves: ['armFlap', 'squat'] } });
+    assert.equal(bus.isMoveActive('armFlap'), true);
+    assert.equal(bus.isMoveActive('kickLeft'), false);
+
+    bus._onPose(null, { isKickingLeft: true }); // irrelevant to this game -> 0 reps
+    assert.equal(bus.reps, 0);
+
+    bus._onPose(null, { isKickingLeft: false, isArmFlap: true }); // active move -> 1 rep
+    assert.equal(bus.reps, 1);
+
+    // attachFrame clears activeMoves filter for the next game
+    bus.attachFrame({ contentWindow: { postMessage() {} } });
+    assert.equal(bus.isMoveActive('kickLeft'), true);
+});

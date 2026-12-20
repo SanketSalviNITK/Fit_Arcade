@@ -30,10 +30,10 @@ test('HeroSprites ACTIONS match assets/sprites/hero/manifest.json and PNGs exist
     }
 });
 
-test('all 20 MotionBus discrete events resolve to non-idle HeroSprites actions', () => {
+test('all 22 MotionBus discrete events resolve to non-idle HeroSprites actions', () => {
     const { HeroSprites, motionBus } = loadHeroSprites();
     const events = Object.keys(motionBus.edgeMap);
-    assert.equal(events.length, 20);
+    assert.equal(events.length, 22);
 
     for (const evt of events) {
         const resolved = HeroSprites.resolve(evt);

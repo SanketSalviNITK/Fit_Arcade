@@ -49,8 +49,11 @@ class PoseDetector {
             isPunchingLeft: false,
             isPunchingRight: false,
             isArmsOverhead: false,
-            isPushingFront: false
+            isPushingFront: false,
+            isArmFlap: false,
+            isLatPull: false
         };
+        this._uppercutHoldUntil = 0;
         this.lowBrightness = false;
     }
 
@@ -268,64 +271,128 @@ class PoseDetector {
             // Is arms straight down (shoulder angle < 30)
             this.posture.armsDown = (leftShoulderAngle < 35 && rightShoulderAngle < 35);
             
-            // Is arms raised to side (shoulder angle 70-110, elbow straight)
+            // Is arms raised to side (shoulder angle 60-120, elbow straight -> T-pose / Arm Flap / Reverse Fly)
             this.posture.leftArmSide = (leftShoulderAngle > 60 && leftShoulderAngle < 120 && leftElbowAngle > 140);
             this.posture.rightArmSide = (rightShoulderAngle > 60 && rightShoulderAngle < 120 && rightElbowAngle > 140);
             this.posture.armsSide = this.posture.leftArmSide && this.posture.rightArmSide;
-            
+            this.posture.isArmFlap = this.posture.armsSide;
+
             // Is arms straight up (overhead)
             this.posture.armsUp = (leftShoulderAngle > 140 && rightShoulderAngle > 140 &&
                                    leftElbowAngle > 140 && rightElbowAngle > 140);
             this.posture.isArmsOverhead = this.posture.armsUp;
-            
-            // Is arms in front (Pushing motion)
-            const wristDist = Math.abs(leftWrist.x - rightWrist.x);
-            const wristHeightFromShoulder = Math.abs((leftWrist.y + rightWrist.y) / 2 - (leftShoulder.y + rightShoulder.y) / 2);
-            this.posture.armsFront = (leftShoulderAngle > 70 && leftShoulderAngle < 110 && 
-                                      rightShoulderAngle > 70 && rightShoulderAngle < 110 &&
-                                      wristDist < 0.3 && wristHeightFromShoulder < 0.15);
-            this.posture.isPushingFront = this.posture.armsFront;
 
-            // Punches (Wrist extended far from shoulder laterally or forward)
-            // Normalized against shoulder width so it works at any distance from the camera
+            // Normalized against shoulder width so checks work at any camera distance
             const shoulderWidth = Math.max(0.1, Math.abs(leftShoulder.x - rightShoulder.x));
-            
-            // X is lateral extension. Z is depth (negative Z is closer to the camera).
             const leftXExt = Math.abs(leftWrist.x - leftShoulder.x);
-            const leftZExt = leftShoulder.z - leftWrist.z; 
-            
+            const leftZExt = leftShoulder.z - leftWrist.z;
             const rightXExt = Math.abs(rightWrist.x - rightShoulder.x);
             const rightZExt = rightShoulder.z - rightWrist.z;
-            
-            // Trigger if arm is extended forward (jab) OR sideways (hook/lateral)
-            this.posture.isPunchingLeft = (leftZExt > shoulderWidth * 1.2) || (leftXExt > shoulderWidth * 1.8);
-            this.posture.isPunchingRight = (rightZExt > shoulderWidth * 1.2) || (rightXExt > shoulderWidth * 1.8);
 
-            // Cross Punch (Twisting Torso + Arm Crossover)
-            // Right arm punching across to the physical left side
-            const rightArmCross = (rightWrist.x > leftShoulder.x) && 
+            // Priority 1: Guard / Shield Block (Both wrists brought close to face/nose)
+            if (headVisible && leftWrist && rightWrist) {
+                const distLeft = Math.hypot(leftWrist.x - nose.x, leftWrist.y - nose.y);
+                const distRight = Math.hypot(rightWrist.x - nose.x, rightWrist.y - nose.y);
+                const guardThresh = shoulderWidth * 0.8;
+                this.posture.isGuarding = (distLeft < guardThresh && distRight < guardThresh);
+            } else {
+                this.posture.isGuarding = false;
+            }
+
+            // Lat Pull-Down / W-Pull (Elbows pulled wide & down to rib level, wrists above elbows -> Upper Back / Lats)
+            if (leftElbow && rightElbow && leftWrist && rightWrist) {
+                const elbowSpan = Math.abs(leftElbow.x - rightElbow.x);
+                this.posture.isLatPull =
+                    !this.posture.isGuarding &&
+                    !this.posture.armsUp &&
+                    leftElbowAngle < 125 && rightElbowAngle < 125 &&
+                    elbowSpan > shoulderWidth * 1.45 &&
+                    leftElbow.y > leftShoulder.y - 0.05 && rightElbow.y > rightShoulder.y - 0.05 &&
+                    leftWrist.y < leftElbow.y - 0.04 && rightWrist.y < rightElbow.y - 0.04;
+            } else {
+                this.posture.isLatPull = false;
+            }
+
+            // Standing Superman Chest Thrust / Arms Front (Cyber-Train Superman Push-Up)
+            const wristDist = Math.abs(leftWrist.x - rightWrist.x);
+            const wristHeightFromShoulder = Math.abs((leftWrist.y + rightWrist.y) / 2 - (leftShoulder.y + rightShoulder.y) / 2);
+            this.posture.armsFront = (leftShoulderAngle > 70 && leftShoulderAngle < 110 &&
+                                      rightShoulderAngle > 70 && rightShoulderAngle < 110 &&
+                                      wristDist < 0.3 && wristHeightFromShoulder < 0.15);
+            const supermanThrust = (leftZExt > shoulderWidth * 0.85 && rightZExt > shoulderWidth * 0.85 &&
+                                    wristDist < shoulderWidth * 1.6 && wristHeightFromShoulder < 0.20);
+            this.posture.isPushingFront = (this.posture.armsFront || supermanThrust) && !this.posture.isGuarding;
+
+            // Priority 2: Bicep Curls & Uppercuts (computed BEFORE plain Punches so uppercuts never misfire as jabs)
+            if (headVisible && leftElbow && rightElbow) {
+                // Curl: Elbow down, wrist up but below shoulder, wrist aligned with shoulder X
+                this.posture.isCurlingLeft = (leftElbow.y > leftShoulder.y) &&
+                                             (leftWrist.y < leftElbow.y - 0.05) &&
+                                             (leftWrist.y > leftShoulder.y) &&
+                                             (Math.abs(leftWrist.x - leftShoulder.x) < 0.15) &&
+                                             !this.posture.isGuarding &&
+                                             !this.posture.isLatPull;
+
+                this.posture.isCurlingRight = (rightElbow.y > rightShoulder.y) &&
+                                              (rightWrist.y < rightElbow.y - 0.05) &&
+                                              (rightWrist.y > rightShoulder.y) &&
+                                              (Math.abs(rightWrist.x - rightShoulder.x) < 0.15) &&
+                                              !this.posture.isGuarding &&
+                                              !this.posture.isLatPull;
+
+                // Uppercut: wrist driven vertically above shoulder while elbow stays bent below shoulder
+                this.posture.isUppercutLeft = (leftWrist.y < leftShoulder.y) &&
+                                              (leftElbow.y > leftShoulder.y) &&
+                                              (leftWrist.z < leftShoulder.z - 0.02 || leftWrist.y < nose.y) &&
+                                              !this.posture.isGuarding &&
+                                              !this.posture.isLatPull;
+
+                this.posture.isUppercutRight = (rightWrist.y < rightShoulder.y) &&
+                                               (rightElbow.y > rightShoulder.y) &&
+                                               (rightWrist.z < rightShoulder.z - 0.02 || rightWrist.y < nose.y) &&
+                                               !this.posture.isGuarding &&
+                                               !this.posture.isLatPull;
+            } else {
+                this.posture.isCurlingLeft = false;
+                this.posture.isCurlingRight = false;
+                this.posture.isUppercutLeft = false;
+                this.posture.isUppercutRight = false;
+            }
+
+            const nowMs = Date.now();
+            if (this.posture.isUppercutLeft || this.posture.isUppercutRight) {
+                this._uppercutHoldUntil = nowMs + 180;
+            }
+            const uppercutActive = nowMs < this._uppercutHoldUntil;
+
+            // Priority 3: Cross Punch (Twisting Torso + Arm Crossover)
+            const rightArmCross = !this.posture.isGuarding && !this.posture.isUppercutRight &&
+                                  (rightWrist.x > leftShoulder.x) &&
                                   (rightShoulder.z < leftShoulder.z - 0.05) &&
                                   (rightWrist.y < rightHip.y);
-            
-            // Left arm punching across to the physical right side
-            const leftArmCross = (leftWrist.x < rightShoulder.x) && 
+
+            const leftArmCross = !this.posture.isGuarding && !this.posture.isUppercutLeft &&
+                                 (leftWrist.x < rightShoulder.x) &&
                                  (leftShoulder.z < rightShoulder.z - 0.05) &&
                                  (leftWrist.y < leftHip.y);
 
             this.posture.isCrossPunchingLeft = rightArmCross;
             this.posture.isCrossPunchingRight = leftArmCross;
 
-            // High Knees (Knee raised significantly above standing ankle, close to hip)
+            // Priority 4: Straight Punches (suppressed during Guard, Uppercut window, or same-arm Cross-Punch)
+            this.posture.isPunchingLeft = !this.posture.isGuarding && !uppercutActive && !leftArmCross &&
+                                          ((leftZExt > shoulderWidth * 1.2) || (leftXExt > shoulderWidth * 1.8));
+            this.posture.isPunchingRight = !this.posture.isGuarding && !uppercutActive && !rightArmCross &&
+                                           ((rightZExt > shoulderWidth * 1.2) || (rightXExt > shoulderWidth * 1.8));
+
+            // High Knees & Kicks
             if (feetVisible && leftKnee && rightKnee) {
                 const leftLegLength = Math.abs(leftAnkle.y - leftHip.y);
                 const rightLegLength = Math.abs(rightAnkle.y - rightHip.y);
-                
-                // If knee is within top 35% of the leg (close to hip)
+
                 this.posture.isHighKneeLeft = leftKnee.y < leftHip.y + (leftLegLength * 0.35);
                 this.posture.isHighKneeRight = rightKnee.y < rightHip.y + (rightLegLength * 0.35);
 
-                // Kicks (One ankle raised significantly higher than the standing ankle)
-                // If left ankle is higher than right ankle by 40% of the standing leg's length
                 this.posture.isKickingLeft = leftAnkle.y < rightAnkle.y - (rightLegLength * 0.40);
                 this.posture.isKickingRight = rightAnkle.y < leftAnkle.y - (leftLegLength * 0.40);
             } else {
@@ -335,54 +402,11 @@ class PoseDetector {
                 this.posture.isKickingRight = false;
             }
 
-            // Guard / Shield Block (Wrists brought close to the face/nose)
-            if (headVisible && leftWrist && rightWrist) {
-                const distLeft = Math.hypot(leftWrist.x - nose.x, leftWrist.y - nose.y);
-                const distRight = Math.hypot(rightWrist.x - nose.x, rightWrist.y - nose.y);
-                const guardThresh = shoulderWidth * 0.8; 
-                
-                this.posture.isGuarding = (distLeft < guardThresh && distRight < guardThresh);
-            } else {
-                this.posture.isGuarding = false;
-            }
-
             // Wide Stance / Sumo
             if (feetVisible) {
                 this.posture.isWideStance = Math.abs(leftAnkle.x - rightAnkle.x) > shoulderWidth * 2.5;
             } else {
                 this.posture.isWideStance = false;
-            }
-
-            // Bicep Curls and Uppercuts
-            if (headVisible && leftElbow && rightElbow) {
-                // Curl: Elbow down, wrist up but below shoulder, wrist aligned with shoulder X
-                this.posture.isCurlingLeft = (leftElbow.y > leftShoulder.y) && 
-                                             (leftWrist.y < leftElbow.y - 0.05) && 
-                                             (leftWrist.y > leftShoulder.y) &&
-                                             (Math.abs(leftWrist.x - leftShoulder.x) < 0.15) &&
-                                             !this.posture.isGuarding;
-                                             
-                this.posture.isCurlingRight = (rightElbow.y > rightShoulder.y) && 
-                                              (rightWrist.y < rightElbow.y - 0.05) && 
-                                              (rightWrist.y > rightShoulder.y) &&
-                                              (Math.abs(rightWrist.x - rightShoulder.x) < 0.15) &&
-                                              !this.posture.isGuarding;
-
-                // Uppercut: wrist driven vertically above shoulder, but elbow is bent
-                this.posture.isUppercutLeft = (leftWrist.y < leftShoulder.y) && 
-                                              (leftElbow.y > leftShoulder.y) && 
-                                              (leftWrist.z < leftShoulder.z - 0.05) && 
-                                              !this.posture.isGuarding;
-                                              
-                this.posture.isUppercutRight = (rightWrist.y < rightShoulder.y) && 
-                                               (rightElbow.y > rightShoulder.y) && 
-                                               (rightWrist.z < rightShoulder.z - 0.05) &&
-                                               !this.posture.isGuarding;
-            } else {
-                this.posture.isCurlingLeft = false;
-                this.posture.isCurlingRight = false;
-                this.posture.isUppercutLeft = false;
-                this.posture.isUppercutRight = false;
             }
 
             // Leans (Torso angle)

@@ -16,17 +16,18 @@ const MOVE_LABELS = {
     kick: 'KICK', kickLeft: 'KICK LEFT', kickRight: 'KICK RIGHT',
     guard: 'GUARD SHIELD', wideStance: 'WIDE SUMO STANCE',
     highKnee: 'HIGH KNEES', bicepCurl: 'BICEP CURL',
+    armFlap: 'ARM FLAP / FLY', latPull: 'ROPE PULL-DOWN',
     leanLeft: 'LEAN LEFT', leanRight: 'LEAN RIGHT', idle: 'GET READY'
 };
 
 // Each game's default move to show before the first live cue arrives.
 const GAME_PRIMARY_MOVE = {
     'games/rooftop-runner.html':   'jump',
-    'games/wall-climber.html':     'jump',
-    'games/industrial-rope.html':  'jump',
+    'games/wall-climber.html':     'latPull',
+    'games/industrial-rope.html':  'latPull',
     'games/street-brawler.html':   'punchLeft',
     'games/cyber-train.html':      'pushup',
-    'games/jetpack-flappy.html':   'armsOverhead',
+    'games/jetpack-flappy.html':   'armFlap',
     'games/hoverboard-alley.html': 'leanLeft',
     'games/mainframe-boss.html':   'punchRight',
     'games/resonance-sanctuary.html': 'armsOverhead'
@@ -106,21 +107,21 @@ const GAME_META = {
         accent: '#ffb800',
         desc: 'Scale a neon megastructure shaft — climb glowing plasma holds, leap across walls, and guard against falling debris.',
         controls: [
-            { action: 'Climb Up',     short: 'Climb', move: 'Jump / Arms Up',     key: 'SPACE' },
-            { action: 'Leap Walls',   short: 'Leap',  move: 'Cross Punch / Lean', key: '← / →' },
-            { action: 'Block Debris', short: 'Guard', move: 'Guard (hold)',       key: 'G HOLD' }
+            { action: 'Climb Up',     short: 'Climb', move: 'Pull-Down / Arms Up', key: 'SPACE' },
+            { action: 'Leap Walls',   short: 'Leap',  move: 'Lean / Cross-Punch',  key: '← / →' },
+            { action: 'Block Debris', short: 'Guard', move: 'Guard (hold)',        key: 'G HOLD' }
         ]
     },
     'games/industrial-rope.html': {
         title: 'INDUSTRIAL ROPE',
         ar: 1.3333,
-        target: 'Cardio · Biceps & Core',
+        target: 'Back · Biceps & Cardio',
         banner: 'assets/sprites/rope/chasm_bg.png',
         accent: '#22e58b',
         desc: 'Haul up heavy suspension cables above toxic smog and swing across chasms to catch the next drone anchor.',
         controls: [
-            { action: 'Haul Up Rope', short: 'Climb', move: 'High Knees / Curls', key: 'SPACE / ↑' },
-            { action: 'Swing Across', short: 'Swing', move: 'Lean Left / Right',  key: '← / →' }
+            { action: 'Haul Up Rope', short: 'Climb', move: 'Lat Pull / High Knees', key: 'SPACE / ↑' },
+            { action: 'Swing Across', short: 'Swing', move: 'Lean Left / Right',     key: '← / →' }
         ]
     },
     'games/cyber-train.html': {
@@ -131,21 +132,21 @@ const GAME_META = {
         accent: '#ff6a00',
         desc: 'Launch into a Superman Push-Up over live floor wires and flatten low under strobing tunnel girders atop a speeding metro.',
         controls: [
-            { action: 'Superman Push-Up', short: 'Superman', move: 'Push-Up / Arms Up',   key: 'SPACE' },
-            { action: 'Flatten Low',      short: 'Squat',    move: 'Squat / Wide Stance', key: '↓ HOLD' }
+            { action: 'Superman Push-Up', short: 'Superman', move: 'Superman Thrust / Arms Up', key: 'SPACE' },
+            { action: 'Flatten Low',      short: 'Squat',    move: 'Squat / Wide Stance',       key: '↓ HOLD' }
         ]
     },
     'games/jetpack-flappy.html': {
         title: 'JETPACK FLAPPY',
         ar: 1.3333,
-        target: 'Shoulders · Aerobic',
+        target: 'Shoulders · Upper Back',
         banner: 'assets/sprites/jetpack/jetpack_bg_sky.png',
         accent: '#00e5ff',
-        desc: 'Pilot through neon steam conduits under the cyber moon — raise arms to thrust, punch to blast drones, squat to dive.',
+        desc: 'Pilot through neon steam conduits under the cyber moon — flap arms wide or raise overhead to thrust, punch to blast drones, squat to dive.',
         controls: [
-            { action: 'Jetpack Thrust', short: 'Thrust', move: 'Arms Up / Jump', key: 'SPACE / ↑' },
-            { action: 'Blast Drones',   short: 'Blast',  move: 'Punch Forward',  key: 'F' },
-            { action: 'Fast Dive',      short: 'Dive',   move: 'Squat (hold)',   key: '↓ HOLD' }
+            { action: 'Jetpack Thrust', short: 'Thrust', move: 'Arm Flap / Arms Up', key: 'SPACE / ↑' },
+            { action: 'Blast Drones',   short: 'Blast',  move: 'Punch Forward',      key: 'F' },
+            { action: 'Fast Dive',      short: 'Dive',   move: 'Squat (hold)',       key: '↓ HOLD' }
         ]
     },
     'games/hoverboard-alley.html': {
@@ -154,10 +155,10 @@ const GAME_META = {
         target: 'Obliques · Balance (3D)',
         banner: 'assets/sprites/rooftop/city_distant.png',
         accent: '#ff2a6d',
-        desc: 'Carve down a real-3D 16-bit cyber alley — lean left and right to dodge street hazards and hop over barricades.',
+        desc: 'Carve down a real-3D 16-bit cyber alley — continuously lean left, center, or right to steer lanes and jump over barricades.',
         controls: [
-            { action: 'Carve Lanes', short: 'Carve', move: 'Lean Left / Right', key: '← / →' },
-            { action: 'Bunny Hop',   short: 'Hop',   move: 'Jump',              key: 'SPACE' }
+            { action: 'Steer Lanes', short: 'Steer', move: 'Lean L / Center / R', key: '← / →' },
+            { action: 'Bunny Hop',   short: 'Hop',   move: 'Jump',                key: 'SPACE' }
         ]
     },
     'games/mainframe-boss.html': {
@@ -369,9 +370,10 @@ if (typeof motionBus !== 'undefined') {
         if (!_gameDesiredPaused) focusGameFrame();
     });
 
-    // Live "Move Detected!" neon badge on the tracking rail
+    // Live "Move Detected!" neon badge on the tracking rail (filtered to active game moves)
     motionBus.on('*', (evt) => {
         if (_gameDesiredPaused || !motionBus.edgeMap || !motionBus.edgeMap[evt]) return;
+        if (typeof motionBus.isMoveActive === 'function' && !motionBus.isMoveActive(evt)) return;
         const badge = document.getElementById('live-move-badge');
         if (!badge) return;
         const label = MOVE_LABELS[evt] || evt.toUpperCase();

@@ -65,7 +65,9 @@
         curlingLeft:     { action: 'bicep_curl',      flipX: true  },
         curlingRight:    { action: 'bicep_curl',      flipX: false },
         leanLeft:        { action: 'lean',            flipX: false, fixedFrame: 0 },
-        leanRight:       { action: 'lean',            flipX: false, fixedFrame: 1 }
+        leanRight:       { action: 'lean',            flipX: false, fixedFrame: 1 },
+        armFlap:         { action: 'jetpack_thrust',  flipX: false },
+        latPull:         { action: 'climb',           flipX: false }
     };
 
     function resolve(name) {

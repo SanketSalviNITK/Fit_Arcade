@@ -171,7 +171,7 @@
     }
 
     window.MotionBridge = {
-        reportReady: () => postUp({ kind: 'ready' }),
+        reportReady: () => postUp({ kind: 'ready', moves: Object.keys(MAP) }),
         reportScore: (score) => postUp({ kind: 'score', score }),
         reportGameOver: (score) => postUp({ kind: 'over', score }),
         reportVictory: (score, meta) => postUp(Object.assign({ kind: 'victory', score }, meta || {})),

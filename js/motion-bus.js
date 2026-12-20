@@ -22,6 +22,8 @@ class MotionBus {
 
         // Reps performed this session (rising-edge counts of "rep-like" motions).
         this.reps = 0;
+        // Optional per-game active move allowlist reported by MotionBridge on 'ready'.
+        this.activeMoves = null;
 
         // Which discrete motions count as a "rep" for fitness tracking.
         this.repEvents = new Set([
@@ -29,7 +31,7 @@ class MotionBus {
             'leanLeft', 'leanRight', 'crossPunchLeft', 'crossPunchRight',
             'highKneeLeft', 'highKneeRight', 'kickLeft', 'kickRight',
             'guard', 'wideStance', 'curlingLeft', 'curlingRight',
-            'uppercutLeft', 'uppercutRight'
+            'uppercutLeft', 'uppercutRight', 'armFlap', 'latPull'
         ]);
 
         // Rising-edge event definitions: eventName -> posture boolean field.
@@ -53,14 +55,16 @@ class MotionBus {
             curlingLeft: 'isCurlingLeft',
             curlingRight: 'isCurlingRight',
             uppercutLeft: 'isUppercutLeft',
-            uppercutRight: 'isUppercutRight'
+            uppercutRight: 'isUppercutRight',
+            armFlap: 'isArmFlap',
+            latPull: 'isLatPull'
         };
 
         // Continuous/hold posture fields forwarded verbatim to the game each frame.
         this.holdFields = [
             'isSquatting', 'isJumping',
             'isLeaningLeft', 'isLeaningRight',
-            'leftArmSide', 'rightArmSide',
+            'leftArmSide', 'rightArmSide', 'isArmFlap', 'isLatPull',
             'isPushingFront', 'isArmsOverhead',
             'isPunchingLeft', 'isPunchingRight',
             'isCrossPunchingLeft', 'isCrossPunchingRight',
@@ -108,11 +112,18 @@ class MotionBus {
         this.reps = 0;
         this._prev = {};
         this.gameScore = 0;
+        this.activeMoves = null;
         this._emit('reps', this.reps);
     }
 
     detachFrame() {
         this.targetFrame = null;
+        this.activeMoves = null;
+    }
+
+    /** True when the active game uses this motion (or when no move filter is active). */
+    isMoveActive(eventName) {
+        return !this.activeMoves || this.activeMoves.has(eventName);
     }
 
     _postToGame(msg) {
@@ -133,7 +144,7 @@ class MotionBus {
             if (now && !was) {
                 events.push(evt);
                 this._emit(evt, posture);
-                if (this.repEvents.has(evt)) {
+                if (this.repEvents.has(evt) && this.isMoveActive(evt)) {
                     this.reps++;
                     this._emit('rep', { event: evt, reps: this.reps });
                     this._emit('reps', this.reps);
@@ -157,6 +168,9 @@ class MotionBus {
         if (!d || d.source !== 'fitarcade-game') return;
         switch (d.kind) {
             case 'ready':
+                if (Array.isArray(d.moves) && d.moves.length > 0) {
+                    this.activeMoves = new Set(d.moves);
+                }
                 this._emit('game:ready', d);
                 break;
             case 'score':

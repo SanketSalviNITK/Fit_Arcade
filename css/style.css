@@ -3018,6 +3018,27 @@ kbd {
 }
 
 .guide-quick-btns .btn-arcade { width: auto; }
+.guide-quick-btns a.btn-ghost { text-decoration: none; }
+
+.gh-star-link {
+    margin-left: auto;
+    color: var(--accent-amber);
+    text-decoration: none;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.2rem 0.55rem;
+    border-radius: 5px;
+    border: 1px solid rgba(255, 184, 0, 0.35);
+    background: rgba(255, 184, 0, 0.08);
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+    white-space: nowrap;
+}
+
+.gh-star-link:hover {
+    background: rgba(255, 184, 0, 0.18);
+    border-color: var(--accent-amber);
+}
 
 .guide-pillars-grid,
 .guide-modes-grid,

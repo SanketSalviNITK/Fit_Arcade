@@ -1376,6 +1376,8 @@ function renderOmegaHub() {
     const readyToday = OmegaProtocol.canPlayToday();
 
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.innerText = v; };
+    const startBadge = document.getElementById('omega-new-player-badge');
+    if (startBadge) startBadge.style.display = (st.completedDays.length === 0 && !st.graduated) ? 'inline-flex' : 'none';
     set('omega-day-pill', st.graduated ? '21 / 21 COMPLETE 👑' : `DAY ${spec.day} / 21`);
     set('omega-cryo-pill', `🛡️ CRYO-SHIELDS ×${st.cryoShields}`);
     set('omega-today-title', st.graduated

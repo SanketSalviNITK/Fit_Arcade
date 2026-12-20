@@ -49,6 +49,12 @@
         </div>
 
         <div class="header-actions">
+            <button id="btn-guide-open" type="button" class="btn-ghost" title="How FIT-ARCADE Works &amp; Quick Tour" onclick="Onboarding.openGuide('overview')">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+                </svg>
+                <span>GUIDE</span>
+            </button>
             <button id="btn-profile-open" type="button" class="btn-ghost profile-pill-btn" title="Sign In / Player Profile" onclick="openProfileModal()">
                 <img id="hdr-profile-avatar" class="hdr-profile-avatar" src="assets/story/cinematic/portrait_nova_arcane.jpg" alt="" style="display:none" />
                 <span id="hdr-profile-label">SIGN IN</span>
@@ -76,10 +82,32 @@
     <!-- ================= WELCOME MODE GATE ================= -->
     <div id="welcome-overlay" class="modal-overlay active">
         <div class="welcome-card">
-            <div class="welcome-header">
-                <div class="welcome-kicker">9 HANDCRAFTED 16-BIT ARCADE GAMES</div>
-                <h1 class="welcome-logo">FIT-ARCADE</h1>
-                <p class="welcome-lead">Choose how you want to play tonight. You can switch between webcam exergaming and keyboard controls anytime from the top bar.</p>
+            <div class="welcome-hero-banner">
+                <img class="welcome-hero-avatar" src="assets/story/cinematic/portrait_nova_arcane.jpg" alt="Nova — FIT-ARCADE Hero" />
+                <div class="welcome-hero-copy">
+                    <div class="welcome-kicker">WEBCAM EXERGAME &amp; 16-BIT ARCADE DECK · 9 GAMES</div>
+                    <h1 class="welcome-logo">FIT-ARCADE</h1>
+                    <p class="welcome-lead">Turn your webcam into a full-body game controller — or play instantly on keyboard. Fight rogue AI <strong>VEX-9</strong> across a voiced 9-chapter Story Mode, 21-Day Habit Protocol, and guided HIIT circuits.</p>
+                </div>
+                <div class="welcome-hero-links">
+                    <button type="button" id="btn-welcome-trailer" class="btn-ghost accent-amber" onclick="Onboarding.openTrailer()">▶ 40s PREVIEW</button>
+                    <button type="button" class="btn-ghost" onclick="Onboarding.openGuide('overview')">? HOW IT WORKS</button>
+                </div>
+            </div>
+
+            <div class="welcome-steps-strip">
+                <div class="ws-step">
+                    <span class="ws-num">01</span>
+                    <div><strong>Move or Tap</strong><small>Jump, punch, lean &amp; breathe on camera — or use keyboard keys</small></div>
+                </div>
+                <div class="ws-step">
+                    <span class="ws-num">02</span>
+                    <div><strong>9 Arcade Games</strong><small>Flappy, Brawler, Runner, Climber, Boss Fight &amp; AUM Cool-Down</small></div>
+                </div>
+                <div class="ws-step">
+                    <span class="ws-num">03</span>
+                    <div><strong>21-Day Habit &amp; HR</strong><small>Live webcam heart rate (rPPG), XP, trophies &amp; 21-day shield</small></div>
+                </div>
             </div>
 
             <div class="welcome-modes">
@@ -110,7 +138,7 @@
                         </svg>
                         <h2>KEYBOARD · ARCADE</h2>
                     </div>
-                    <p>No camera or standing space needed. Play all 7 games and the full circuit immediately with responsive arcade keyboard controls.</p>
+                    <p>No camera or standing space needed. Play all 9 games, the 21-Day Protocol, Story Mode, and full circuits immediately on keyboard.</p>
                     <ul class="mode-points">
                         <li>Zero setup — jump straight into any cartridge</li>
                         <li>Clean keycap HUD tailored for each game</li>
@@ -125,7 +153,7 @@
                 <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
                 </svg>
-                <span>All pose &amp; heart-rate processing runs strictly on-device in your browser. Nothing is uploaded.</span>
+                <span>All pose &amp; heart-rate processing runs strictly on-device in your browser. Switch Camera ↔ Keyboard anytime from the top bar.</span>
             </div>
         </div>
     </div>
@@ -387,6 +415,7 @@
                 <div class="omega-top-row">
                     <div class="omega-title-block">
                         <div class="story-banner-badges">
+                            <span class="omega-start-badge" id="omega-new-player-badge">★ START HERE</span>
                             <span class="mode-badge amber">21-DAY OMEGA PROTOCOL</span>
                             <span class="omega-day-pill" id="omega-day-pill">DAY 1 / 21</span>
                             <span class="omega-cryo-pill" id="omega-cryo-pill" title="Cryo-Shields automatically protect your streak if you miss 1 rest day">🛡️ CRYO-SHIELDS ×1</span>
@@ -1009,6 +1038,126 @@
         </div>
     </div>
 
+    <!-- How FIT-ARCADE Works — Player's Field Guide Modal -->
+    <div id="guide-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
+        <div class="arcade-panel guide-modal-panel">
+            <div class="panel-header">
+                <span id="guide-modal-title">HOW FIT-ARCADE WORKS — PLAYER FIELD GUIDE</span>
+                <button type="button" class="btn-ghost danger" onclick="Onboarding.closeGuide()">CLOSE</button>
+            </div>
+            <div class="an-tabs" role="tablist">
+                <button type="button" class="guide-tab an-tab active" data-guide-tab="overview" onclick="Onboarding.switchGuideTab('overview')">OVERVIEW</button>
+                <button type="button" class="guide-tab an-tab" data-guide-tab="modes" onclick="Onboarding.switchGuideTab('modes')">4 GAME MODES</button>
+                <button type="button" class="guide-tab an-tab" data-guide-tab="controls" onclick="Onboarding.switchGuideTab('controls')">BODY MOVES &amp; rPPG</button>
+                <button type="button" class="guide-tab an-tab" data-guide-tab="setup" onclick="Onboarding.switchGuideTab('setup')">CAMERA &amp; PRIVACY</button>
+            </div>
+
+            <!-- Tab 1: Overview -->
+            <div id="guide-pane-overview" class="guide-pane an-pane active">
+                <div class="guide-hero-card">
+                    <img src="assets/story/cinematic/prologue.jpg" alt="Neo-Sector 9 — Nova vs VEX-9" />
+                    <div class="guide-hero-text">
+                        <h3>WHAT IS FIT-ARCADE?</h3>
+                        <p>FIT-ARCADE is a browser-based <strong>16-bit exergaming &amp; arcade workout deck</strong>. Your webcam tracks real full-body exercises (jumps, squats, punches, guards, lat pulls, Superman push-ups, and slow AUM breathing) to play 9 handcrafted games — or you can play instantly with a keyboard at your desk.</p>
+                        <div class="guide-quick-btns">
+                            <button type="button" class="btn-arcade yellow compact" onclick="Onboarding.openTrailer()">▶ WATCH 40s PREVIEW</button>
+                            <button type="button" class="btn-ghost" onclick="Onboarding.closeGuide(); if (document.getElementById('welcome-overlay')?.classList.contains('active')) { app.startKeyboardMode(); } setTimeout(() => Onboarding.Tour.start(true), 120);">REPLAY HUB TOUR</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="guide-pillars-grid">
+                    <div class="guide-pillar"><strong>🎯 22 Full-Body Moves</strong><p>Targets upper body, core, legs, balance, and breath recovery — no wearable or controller required.</p></div>
+                    <div class="guide-pillar"><strong>💓 Contactless Heart Rate</strong><p>Optical rPPG reads subtle forehead pulse cues from your webcam to auto-tune game pace &amp; show HR zones.</p></div>
+                    <div class="guide-pillar"><strong>🎬 Arcane 2.5D Story</strong><p>Follow Nova against rogue AI VEX-9 with voiced cutscenes and seamless Arcane-to-16-bit transitions.</p></div>
+                    <div class="guide-pillar"><strong>🔥 21-Day Habit Engine</strong><p>Short 5–7 min daily missions shatter VEX-9’s 21-layer shield with forgiving Cryo-Shield rest-day protection.</p></div>
+                </div>
+            </div>
+
+            <!-- Tab 2: 4 Game Modes -->
+            <div id="guide-pane-modes" class="guide-pane an-pane">
+                <p class="guide-intro-line">Not sure where to click first? Here’s how the 4 ways to play fit together:</p>
+                <div class="guide-modes-grid">
+                    <div class="guide-mode-box star">
+                        <span class="mode-badge amber">RECOMMENDED FIRST · DAILY HABIT</span>
+                        <h4>1. 21-Day Omega Protocol</h4>
+                        <p>Play one curated 5–7 min mission each day. Every day opens with a short transmission, scales smoothly across 3 weeks, hits boss checkpoints on Days 7, 14 &amp; 21, and protects missed rest days with Cryo-Shields.</p>
+                    </div>
+                    <div class="guide-mode-box">
+                        <span class="mode-badge pink">CINEMATIC CAMPAIGN</span>
+                        <h4>2. Story Mode (Operation: Cure Drive)</h4>
+                        <p>Experience all 9 games back-to-back as one continuous voiced narrative — recover the Cure Drive, storm the Mainframe, defeat VEX-9, and calm your pulse in Resonance Sanctuary. Toggle Arcane 2.5D ↔ 16-Bit live.</p>
+                    </div>
+                    <div class="guide-mode-box">
+                        <span class="mode-badge cyan">DIRECT WORKOUTS</span>
+                        <h4>3. Guided Circuits &amp; Custom Presets</h4>
+                        <p>Jump straight into structured workouts: Full-Body (8 stages), Upper HIIT, Legs &amp; Cardio, Seated Desk Reset, Zen Flow, or check off your own custom rotation with shareable telemetry summary cards.</p>
+                    </div>
+                    <div class="guide-mode-box">
+                        <span class="mode-badge emerald">FREE PLAY</span>
+                        <h4>4. 9 Individual Arcade Cartridges</h4>
+                        <p>Pick any single cartridge from the bottom deck to chase Personal Bests, unlock the 12 Trophy Badges, complete rotating Daily Challenges, and climb the Global Google Sheets Leaderboard.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 3: Body Controls & rPPG -->
+            <div id="guide-pane-controls" class="guide-pane an-pane">
+                <p class="guide-intro-line">Every game starts with an interactive <strong>Nova Coach Mission Briefing</strong>. Here are the signature moves across the deck:</p>
+                <div id="guide-moves-grid" class="guide-moves-grid"></div>
+                <div class="guide-bio-strip">
+                    <strong>💓 Contactless Heart Rate (rPPG) &amp; AUM Cool-Down:</strong> During gameplay your webcam estimates live BPM from micro color shifts on your forehead. In <em>Resonance Sanctuary</em> (Chapter 9), inhale 4s and hum a steady 6s <strong>AUM</strong> into your mic to guide your heart rate below threshold!
+                </div>
+            </div>
+
+            <!-- Tab 4: Camera & Privacy -->
+            <div id="guide-pane-setup" class="guide-pane an-pane">
+                <div class="guide-setup-grid">
+                    <div class="guide-pillar"><strong>📏 Stand ~1.8m (6 ft) Back</strong><p>Frame your head through knees cleanly. The 30-second Calibration Wizard checks distance, centering, and brightness live.</p></div>
+                    <div class="guide-pillar"><strong>💡 Face a Light Source</strong><p>Even front lighting (window or desk lamp in front of you) gives accurate pose tracking and cleaner rPPG heart-rate readings.</p></div>
+                    <div class="guide-pillar"><strong>🪑 Seated &amp; Keyboard Friendly</strong><p>Enable <em>Seated Mode</em> in Settings or try the <em>Desk Reset</em> preset for upper-body play, or switch to Keyboard anytime.</p></div>
+                    <div class="guide-pillar"><strong>🔒 100% On-Device Privacy</strong><p>MediaPipe Pose, rPPG heart rate, and microphone AUM analysis run strictly inside your browser tab. Zero video or audio is ever uploaded.</p></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 40-Second Gameplay & Story Preview Trailer Modal -->
+    <div id="trailer-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="trailer-modal-title">
+        <div class="arcade-panel trailer-modal-panel">
+            <div class="panel-header">
+                <span id="trailer-modal-title">FIT-ARCADE — 40-SECOND SHOWCASE PREVIEW</span>
+                <button type="button" class="btn-ghost danger" onclick="Onboarding.closeTrailer()">CLOSE</button>
+            </div>
+            <div class="trailer-video-wrap">
+                <video id="trailer-video" controls playsinline preload="none"></video>
+            </div>
+            <div class="trailer-footer">
+                <span>9 handcrafted 16-bit exergames · Arcane 2.5D voiced story · 21-Day Habit Protocol · Webcam rPPG</span>
+                <button type="button" class="btn-arcade yellow compact" onclick="Onboarding.closeTrailer()">GOT IT</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- First-Visit 4-Step Interactive Hub Spotlight Tour -->
+    <div id="tour-overlay" class="tour-overlay" aria-live="polite">
+        <div id="tour-spotlight" class="tour-spotlight"></div>
+        <div id="tour-tooltip" class="tour-tooltip" role="dialog" aria-modal="true" aria-labelledby="tour-title">
+            <div class="tour-top">
+                <span id="tour-badge" class="tour-badge">STEP 1 OF 4</span>
+                <button type="button" class="tour-skip-btn" onclick="Onboarding.Tour.end(true)">SKIP TOUR</button>
+            </div>
+            <h3 id="tour-title" class="tour-title">Welcome to FIT-ARCADE</h3>
+            <p id="tour-body" class="tour-body"></p>
+            <div class="tour-bottom">
+                <div id="tour-dots" class="tour-dots"></div>
+                <div class="tour-nav-btns">
+                    <button type="button" id="tour-btn-prev" class="btn-ghost compact-btn" onclick="Onboarding.Tour.prev()">← BACK</button>
+                    <button type="button" id="tour-btn-next" class="btn-arcade yellow compact" onclick="Onboarding.Tour.next()">NEXT →</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Live Achievement & Daily Challenge Toast Stack -->
     <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
@@ -1024,6 +1173,7 @@
     <script src="js/engagement.js"></script>
     <script src="js/auth-profile.js"></script>
     <script src="js/omega-protocol.js"></script>
+    <script src="js/onboarding.js"></script>
     <script src="js/hero-sprites.js"></script>
     <script src="js/move-demo.js"></script>
     <script src="js/game-audio.js"></script>

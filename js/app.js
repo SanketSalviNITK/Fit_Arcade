@@ -249,6 +249,14 @@ class AppController {
     goToHome() {
         this.pendingCircuit = false;
         this.showScreen('home');
+        const ov = document.getElementById('welcome-overlay');
+        if ((!ov || !ov.classList.contains('active')) && typeof Onboarding !== 'undefined' && !Onboarding.isTourDone()) {
+            setTimeout(() => {
+                if (typeof Onboarding !== 'undefined' && !Onboarding.Tour.active) {
+                    Onboarding.Tour.start(false);
+                }
+            }, 420);
+        }
     }
 
     goToCalibration() {

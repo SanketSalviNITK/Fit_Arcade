@@ -169,7 +169,7 @@
             if (liveBtn) liveBtn.innerText = style === 'cinematic' ? 'STYLE: ARCANE 2.5D' : 'STYLE: 16-BIT RETRO';
 
             // Pre-warm both Arcane 2.5D and 16-Bit Retro assets so live toggling is instant!
-            getImg(`assets/story/cinematic/${scene.id}.jpg`);
+            getImg(`assets/story/cinematic/${scene.plateId || scene.id}.jpg`);
             getImg('assets/story/cinematic/portrait_nova_arcane.jpg');
             getImg('assets/story/cinematic/portrait_vex9_arcane.jpg');
             getImg(scene.bg);
@@ -214,7 +214,7 @@
             if (!beat) return;
 
             const muted = (typeof audio !== 'undefined' && audio.muted);
-            if (muted || typeof Audio === 'undefined') {
+            if (muted || scene.noPrerecordedVoice || typeof Audio === 'undefined') {
                 this._voiceDone = true;
                 return;
             }
@@ -364,7 +364,7 @@
             ctx.fillRect(0, 0, W, H);
 
             // 1. Full-Bleed Arcane Key-Art Plate with Smooth 2.5D Ken Burns Camera Motion
-            const plate = getImg(`assets/story/cinematic/${scene.id}.jpg`);
+            const plate = getImg(`assets/story/cinematic/${scene.plateId || scene.id}.jpg`);
             if (plate && plate.complete && plate.naturalWidth > 0) {
                 // Gentle zoom 1.03 -> 1.11 + smooth directional drift + micro shake on VEX-9 glitch
                 const zoom = 1.04 + Math.min(0.08, t * 0.0085);

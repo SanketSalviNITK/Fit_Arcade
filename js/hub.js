@@ -620,11 +620,18 @@ function quitMVP() {
 
     const wasCircuit = typeof circuitActive !== 'undefined' && circuitActive;
     const wasStory = typeof StoryMode !== 'undefined' && StoryMode.active;
+    const wasOmega = typeof OmegaRunner !== 'undefined' && OmegaRunner.active;
     let singleStats = null;
     if (wasCircuit) {
         if (typeof stopCircuitIfActive === 'function') stopCircuitIfActive();
     } else if (wasStory) {
         StoryMode.stop();
+        if (typeof WorkoutSession !== 'undefined' && WorkoutSession.active) {
+            WorkoutSession.captureScore();
+            singleStats = WorkoutSession.end();
+        }
+    } else if (wasOmega) {
+        OmegaRunner.stop();
         if (typeof WorkoutSession !== 'undefined' && WorkoutSession.active) {
             WorkoutSession.captureScore();
             singleStats = WorkoutSession.end();
@@ -716,6 +723,7 @@ function quitMVP() {
     if (typeof renderProgress === 'function') renderProgress();
     if (typeof renderEngagementHub === 'function') renderEngagementHub();
     if (typeof renderProfileHeader === 'function') renderProfileHeader();
+    if (typeof renderOmegaHub === 'function') renderOmegaHub();
     if (typeof renderPlan === 'function') renderPlan();
     if (typeof renderRhythmToggle === 'function') renderRhythmToggle();
 })();
@@ -1352,4 +1360,148 @@ function handleSignOut() {
     renderProfileHeader();
     closeProfileModal();
     if (typeof Engagement !== 'undefined') Engagement.showToast('Signed Out', 'Switched back to Guest mode', '🔓');
+}
+
+// ---- 21-Day Omega Protocol Hub & Expedition Map UI ----
+function renderOmegaHub() {
+    if (typeof OmegaProtocol === 'undefined') return;
+    const cryoCheck = OmegaProtocol.checkCryoProtection();
+    if (cryoCheck.shielded && typeof Engagement !== 'undefined') {
+        Engagement.showToast('CRYO-SHIELD ACTIVATED!', 'Your 21-Day streak survived a rest day intact.', '🛡️');
+    }
+
+    const st = cryoCheck.state;
+    const spec = OmegaProtocol.getCurrentDaySpec();
+    const sh = OmegaProtocol.shieldStats();
+    const readyToday = OmegaProtocol.canPlayToday();
+
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.innerText = v; };
+    set('omega-day-pill', st.graduated ? '21 / 21 COMPLETE 👑' : `DAY ${spec.day} / 21`);
+    set('omega-cryo-pill', `🛡️ CRYO-SHIELDS ×${st.cryoShields}`);
+    set('omega-today-title', st.graduated
+        ? '21-DAY HABIT FORGED · OMEGA SLAYER'
+        : `DAY ${spec.day} · ${spec.title.toUpperCase()}${spec.boss ? ' ⚔️ BOSS' : ''}`);
+    set('omega-today-copy', st.graduated
+        ? 'VEX-9 Omega is permanently dismantled! Replay any day or toggle Express Mode for direct daily circuits.'
+        : (readyToday
+            ? `${spec.act} — ${spec.stages.length} stages (~${Math.max(2, spec.stages.length * 2)} min). "${spec.line.slice(0, 118)}${spec.line.length > 118 ? '…' : ''}"`
+            : `Today's shield layer is shattered! Return tomorrow for Day ${spec.day} (${spec.title}), or open the 21-Day Map.`));
+
+    const playBtn = document.getElementById('btn-omega-play');
+    const playLbl = document.getElementById('btn-omega-play-label');
+    if (playLbl) {
+        playLbl.innerText = st.graduated ? 'REPLAY OMEGA' : (readyToday ? `START DAY ${spec.day}` : 'DONE TODAY ✓');
+    }
+    if (playBtn) playBtn.classList.toggle('done-today', !readyToday && !st.graduated);
+
+    const expBtn = document.getElementById('btn-omega-express');
+    if (expBtn) {
+        expBtn.innerText = st.expressMode ? 'EXPRESS: ON' : 'EXPRESS: OFF';
+        expBtn.classList.toggle('accent-amber', !!st.expressMode);
+    }
+    const expChk = document.getElementById('chk-omega-express');
+    if (expChk) expChk.checked = !!st.expressMode;
+
+    set('omega-shield-label', sh.remaining === 0
+        ? 'VEX-9 OMEGA QUANTUM SHIELD · 0 / 21 (SHATTERED!)'
+        : `VEX-9 OMEGA QUANTUM SHIELD · ${sh.remaining} / 21 LAYERS REMAINING`);
+    set('omega-shield-pct', `${sh.pct}%`);
+
+    const track = document.getElementById('omega-track-21');
+    if (track) {
+        const doneSet = new Set(st.completedDays || []);
+        const icons = { 7: '⚔', 14: '🔥', 21: '👑' };
+        track.innerHTML = OmegaProtocol.OMEGA_DAYS.map(d => {
+            const done = doneSet.has(d.day);
+            const cur = !st.graduated && d.day === spec.day;
+            const ms = icons[d.day] ? 'milestone' : '';
+            return `<button type="button" class="omega-node ${done ? 'done' : ''} ${cur ? 'current' : ''} ${ms}" onclick="openOmegaModal()" title="Day ${d.day}: ${d.title}">${icons[d.day] || d.day}</button>`;
+        }).join('');
+    }
+}
+
+function openOmegaModal() {
+    if (typeof OmegaProtocol === 'undefined') return;
+    renderOmegaHub();
+    const st = OmegaProtocol.loadState();
+    const sh = OmegaProtocol.shieldStats();
+    const spec = OmegaProtocol.getCurrentDaySpec();
+    const doneSet = new Set(st.completedDays || []);
+
+    const shEl = document.getElementById('omega-modal-shield-txt');
+    const crEl = document.getElementById('omega-modal-cryo-txt');
+    if (shEl) shEl.innerText = `SHIELD: ${sh.pct}% (${sh.shattered}/21 SHATTERED)`;
+    if (crEl) crEl.innerText = `🛡️ ${st.cryoShields} Cryo-Shield${st.cryoShields === 1 ? '' : 's'} active`;
+
+    const msEl = document.getElementById('omega-milestones-strip');
+    if (msEl) {
+        msEl.innerHTML = Object.entries(OmegaProtocol.MILESTONE_REWARDS).map(([day, r]) => {
+            const got = doneSet.has(Number(day));
+            return `<div class="omega-ms-chip ${got ? 'got' : ''}"><strong>DAY ${day}</strong><span>${r.title}</span><small>${r.badge}</small></div>`;
+        }).join('');
+    }
+
+    const weeksEl = document.getElementById('omega-weeks-grid');
+    if (weeksEl) {
+        const titles = ['WEEK 1 · THE CURE HUNT', 'WEEK 2 · CITADEL BREACH', 'WEEK 3 · ORBITAL COUNTDOWN & OMEGA'];
+        weeksEl.innerHTML = [1, 2, 3].map((wk, wi) => {
+            const days = OmegaProtocol.OMEGA_DAYS.filter(d => d.week === wk);
+            const cards = days.map(d => {
+                const done = doneSet.has(d.day);
+                const cur = !st.graduated && d.day === spec.day;
+                const locked = !done && !cur && !st.graduated;
+                return `<button type="button" class="omega-day-card ${done ? 'done' : ''} ${cur ? 'current' : ''} ${d.boss ? 'boss' : ''} ${locked ? 'locked' : ''}" onclick="startOmegaDay(${d.day})">
+                    <span class="od-num">DAY ${d.day}${d.boss ? ' ⚔️' : ''}</span>
+                    <span class="od-title">${d.title}</span>
+                    <span class="od-meta">${done ? 'CLEARED ✓' : (cur ? 'PLAY NOW ▸' : d.stages.length + ' stages')}</span>
+                </button>`;
+            }).join('');
+            return `<div class="omega-week-block"><div class="omega-week-head">${titles[wi]}</div><div class="omega-days-row">${cards}</div></div>`;
+        }).join('');
+    }
+
+    const modal = document.getElementById('omega-modal');
+    if (modal) modal.classList.add('active');
+    if (typeof audio !== 'undefined') audio.playClick();
+}
+
+function closeOmegaModal() {
+    const modal = document.getElementById('omega-modal');
+    if (modal) modal.classList.remove('active');
+}
+
+function startOmegaToday() {
+    if (typeof OmegaProtocol === 'undefined') return;
+    if (!OmegaProtocol.canPlayToday()) {
+        openOmegaModal();
+        return;
+    }
+    const spec = OmegaProtocol.getCurrentDaySpec();
+    OmegaRunner.startDay(spec.day);
+}
+
+function startOmegaDay(dayNum) {
+    if (typeof OmegaProtocol === 'undefined') return;
+    OmegaRunner.startDay(dayNum);
+}
+
+function toggleOmegaExpress(explicitVal) {
+    if (typeof OmegaProtocol === 'undefined') return;
+    const st = OmegaProtocol.loadState();
+    const next = typeof explicitVal === 'boolean' ? explicitVal : !st.expressMode;
+    OmegaProtocol.setExpressMode(next);
+    renderOmegaHub();
+    if (typeof Engagement !== 'undefined') {
+        Engagement.showToast(next ? 'EXPRESS MODE ON' : 'EXPRESS MODE OFF', next ? 'Daily cinematics skipped for instant circuits.' : 'Full daily Arcane transmissions enabled.', '⚡');
+    }
+}
+
+function demoAdvanceOmegaDay() {
+    if (typeof OmegaProtocol === 'undefined') return;
+    const spec = OmegaProtocol.getCurrentDaySpec();
+    OmegaProtocol.unlockNextDayForDemo();
+    OmegaProtocol.completeProtocolDay(spec.day);
+    OmegaProtocol.unlockNextDayForDemo();
+    renderOmegaHub();
+    openOmegaModal();
 }

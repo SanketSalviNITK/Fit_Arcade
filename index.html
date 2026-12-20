@@ -382,6 +382,38 @@
                 </div>
             </section>
 
+            <!-- 21-Day Habit Protocol & World Boss Shield Banner -->
+            <section class="omega-banner" id="omega-banner">
+                <div class="omega-top-row">
+                    <div class="omega-title-block">
+                        <div class="story-banner-badges">
+                            <span class="mode-badge amber">21-DAY OMEGA PROTOCOL</span>
+                            <span class="omega-day-pill" id="omega-day-pill">DAY 1 / 21</span>
+                            <span class="omega-cryo-pill" id="omega-cryo-pill" title="Cryo-Shields automatically protect your streak if you miss 1 rest day">🛡️ CRYO-SHIELDS ×1</span>
+                        </div>
+                        <h2 class="omega-title" id="omega-today-title">DAY 1 · SIGNAL IN THE RAIN</h2>
+                        <p class="omega-copy" id="omega-today-copy">One 5-minute mission a day shatters 1 layer of VEX-9 Omega’s 21-layer Quantum Shield — culminating in the Day 21 Omega Boss Showdown.</p>
+                    </div>
+                    <div class="omega-actions">
+                        <button type="button" id="btn-omega-play" class="btn-arcade yellow" onclick="startOmegaToday()">
+                            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                            <span id="btn-omega-play-label">START DAY 1</span>
+                        </button>
+                        <button type="button" class="btn-ghost" onclick="openOmegaModal()">21-DAY MAP</button>
+                        <button type="button" id="btn-omega-express" class="btn-ghost" onclick="toggleOmegaExpress()" title="Skip daily cinematics & briefings for direct express workouts">EXPRESS: OFF</button>
+                    </div>
+                </div>
+
+                <!-- VEX-9 Omega 21-Segment Quantum Shield & Milestone Track -->
+                <div class="omega-shield-wrap">
+                    <div class="omega-shield-meta">
+                        <span class="omega-shield-label" id="omega-shield-label">VEX-9 OMEGA QUANTUM SHIELD · 21 / 21 LAYERS REMAINING</span>
+                        <span class="omega-shield-pct" id="omega-shield-pct">100%</span>
+                    </div>
+                    <div class="omega-track-21" id="omega-track-21" aria-label="21-Day Progress Track"></div>
+                </div>
+            </section>
+
             <!-- Dedicated Story Campaign Mode Banner (separate from regular Workout Circuit) -->
             <section class="story-banner" id="story-banner">
                 <div class="story-banner-left">
@@ -951,6 +983,32 @@
         </div>
     </div>
 
+    <!-- 21-Day Omega Protocol Expedition Map Modal -->
+    <div id="omega-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="omega-modal-title">
+        <div class="arcade-panel omega-modal-panel">
+            <div class="panel-header">
+                <span id="omega-modal-title">21-DAY OMEGA PROTOCOL — HABIT EXPEDITION MAP</span>
+                <button type="button" class="btn-ghost danger" onclick="closeOmegaModal()">CLOSE</button>
+            </div>
+            <div class="omega-modal-summary">
+                <span id="omega-modal-shield-txt" class="mono-readout cyan">21 SHIELD LAYERS REMAINING</span>
+                <span id="omega-modal-cryo-txt" class="mono-readout">🛡️ 1 Cryo-Shield (absorbs 1 missed rest day without losing your streak)</span>
+            </div>
+            <div id="omega-milestones-strip" class="omega-milestones-strip"></div>
+            <div id="omega-weeks-grid" class="omega-weeks-grid"></div>
+            <div class="omega-modal-footer">
+                <label class="brief-skip-label">
+                    <input type="checkbox" id="chk-omega-express" onchange="toggleOmegaExpress(this.checked)" />
+                    <span>Veteran Express Mode (skip daily cinematics &amp; launch stages directly)</span>
+                </label>
+                <div class="omega-footer-btns">
+                    <button type="button" class="btn-ghost" onclick="demoAdvanceOmegaDay()" title="Unlock next calendar day immediately for testing/demos">DEMO: UNLOCK NEXT DAY</button>
+                    <button type="button" class="btn-arcade yellow compact" onclick="startOmegaToday()">LAUNCH CURRENT DAY</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Live Achievement & Daily Challenge Toast Stack -->
     <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
@@ -965,6 +1023,7 @@
     <script src="js/sheets-backend.js"></script>
     <script src="js/engagement.js"></script>
     <script src="js/auth-profile.js"></script>
+    <script src="js/omega-protocol.js"></script>
     <script src="js/hero-sprites.js"></script>
     <script src="js/move-demo.js"></script>
     <script src="js/game-audio.js"></script>

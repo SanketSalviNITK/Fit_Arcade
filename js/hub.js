@@ -20,18 +20,10 @@ const MOVE_LABELS = {
     leanLeft: 'LEAN LEFT', leanRight: 'LEAN RIGHT', idle: 'GET READY'
 };
 
-// Each game's default move to show before the first live cue arrives.
-const GAME_PRIMARY_MOVE = {
-    'games/rooftop-runner.html':   'jump',
-    'games/wall-climber.html':     'latPull',
-    'games/industrial-rope.html':  'latPull',
-    'games/street-brawler.html':   'punchLeft',
-    'games/cyber-train.html':      'pushup',
-    'games/jetpack-flappy.html':   'armFlap',
-    'games/hoverboard-alley.html': 'leanLeft',
-    'games/mainframe-boss.html':   'punchRight',
-    'games/resonance-sanctuary.html': 'armsOverhead'
-};
+// Each game's default move to show before the first live cue arrives (derived from js/games-registry.js).
+const GAME_PRIMARY_MOVE = (typeof GamesRegistry !== 'undefined')
+    ? GamesRegistry.toPrimaryMoveMap()
+    : { 'games/rooftop-runner.html': 'jump' };
 
 // Show the demanded move on the pose-coach, then relax back to idle so it
 // only animates a move WHEN one is actually needed (not a perpetual loop).
@@ -72,129 +64,10 @@ const ZONE_COLORS = {
     'PEAK':     '#ff3b3b'
 };
 
-// Per-game presentation: title, aspect ratio, authentic 16-bit banner, muscle target,
-// and structured Exergame + Keyboard controls so every card and HUD adapts to the active mode.
-const GAME_META = {
-    'games/rooftop-runner.html': {
-        title: 'ROOFTOP RUNNER',
-        ar: 2,
-        target: 'Legs · Full-Body Parkour',
-        banner: 'assets/sprites/rooftop/city_mid.png',
-        accent: '#00e5ff',
-        desc: 'Sprint across neon skyscrapers — leap gaps, slide under drones, smash glass barriers, and grab overhead boost orbs.',
-        controls: [
-            { action: 'Jump Gaps',      short: 'Jump',     move: 'Jump',         key: 'SPACE' },
-            { action: 'Slide Drones',   short: 'Slide',    move: 'Squat (hold)', key: '↓ HOLD' },
-            { action: 'Smash Barriers', short: 'Smash',    move: 'Punch',        key: 'F / →' },
-            { action: 'Overdrive Orbs', short: 'Boost',    move: 'Arms Up',      key: '↑' }
-        ]
-    },
-    'games/street-brawler.html': {
-        title: 'STREET BRAWLER',
-        ar: 1.3333,
-        target: 'Upper Body · Combat HIIT',
-        banner: 'assets/sprites/brawler/street_bg.png',
-        accent: '#ff2a6d',
-        desc: '5-move arcade brawler — jab thugs, shatter armored brutes with uppercuts, kick low crawlers, and shield-block lasers.',
-        controls: [
-            { action: 'Jab Thugs',      short: 'Jab',      move: 'Punch L / R',    key: '← / →' },
-            { action: 'Break Armor',    short: 'Uppercut', move: 'Uppercut L / R', key: 'Q / E' },
-            { action: 'Smash Crawlers', short: 'Kick',     move: 'Kick L / R',     key: 'A / D' },
-            { action: 'Block Lasers',   short: 'Guard',    move: 'Guard (hold)',   key: 'G HOLD' },
-            { action: 'Duck Lasers',    short: 'Duck',     move: 'Squat (hold)',   key: '↓ HOLD' }
-        ]
-    },
-    'games/wall-climber.html': {
-        title: 'NEON WALL CLIMBER',
-        ar: 1.3333,
-        target: 'Shoulders · Plyometrics',
-        banner: 'assets/sprites/climber/climber_bg_neon.png',
-        accent: '#ffb800',
-        desc: 'Scale a neon megastructure shaft — climb glowing plasma holds, leap across walls, and guard against falling debris.',
-        controls: [
-            { action: 'Climb Up',     short: 'Climb', move: 'Pull-Down / Arms Up', key: 'SPACE' },
-            { action: 'Leap Walls',   short: 'Leap',  move: 'Lean / Cross-Punch',  key: '← / →' },
-            { action: 'Block Debris', short: 'Guard', move: 'Guard (hold)',        key: 'G HOLD' }
-        ]
-    },
-    'games/industrial-rope.html': {
-        title: 'INDUSTRIAL ROPE',
-        ar: 1.3333,
-        target: 'Back · Biceps & Cardio',
-        banner: 'assets/sprites/rope/chasm_bg.png',
-        accent: '#22e58b',
-        desc: 'Haul up heavy suspension cables above toxic smog and swing across chasms to catch the next drone anchor.',
-        controls: [
-            { action: 'Haul Up Rope', short: 'Climb', move: 'Lat Pull / High Knees', key: 'SPACE / ↑' },
-            { action: 'Swing Across', short: 'Swing', move: 'Lean Left / Right',     key: '← / →' }
-        ]
-    },
-    'games/cyber-train.html': {
-        title: 'CYBER-TRAIN CRAWL',
-        ar: 1.3333,
-        target: 'Chest · Core & Legs',
-        banner: 'assets/sprites/train/train_bg_tunnel.png',
-        accent: '#ff6a00',
-        desc: 'Launch into a Superman Push-Up over live floor wires and flatten low under strobing tunnel girders atop a speeding metro.',
-        controls: [
-            { action: 'Superman Push-Up', short: 'Superman', move: 'Superman Thrust / Arms Up', key: 'SPACE' },
-            { action: 'Flatten Low',      short: 'Squat',    move: 'Squat / Wide Stance',       key: '↓ HOLD' }
-        ]
-    },
-    'games/jetpack-flappy.html': {
-        title: 'JETPACK FLAPPY',
-        ar: 1.3333,
-        target: 'Shoulders · Upper Back',
-        banner: 'assets/sprites/jetpack/jetpack_bg_sky.png',
-        accent: '#00e5ff',
-        desc: 'Pilot through neon steam conduits under the cyber moon — flap arms wide or raise overhead to thrust, punch to blast drones, squat to dive.',
-        controls: [
-            { action: 'Jetpack Thrust', short: 'Thrust', move: 'Arm Flap / Arms Up', key: 'SPACE / ↑' },
-            { action: 'Blast Drones',   short: 'Blast',  move: 'Punch Forward',      key: 'F' },
-            { action: 'Fast Dive',      short: 'Dive',   move: 'Squat (hold)',       key: '↓ HOLD' }
-        ]
-    },
-    'games/hoverboard-alley.html': {
-        title: 'HOVERBOARD ALLEY',
-        ar: 1.3333,
-        target: 'Obliques · Balance (3D)',
-        banner: 'assets/sprites/rooftop/city_distant.png',
-        accent: '#ff2a6d',
-        desc: 'Carve down a real-3D 16-bit cyber alley — continuously lean left, center, or right to steer lanes and jump over barricades.',
-        controls: [
-            { action: 'Steer Lanes', short: 'Steer', move: 'Lean L / Center / R', key: '← / →' },
-            { action: 'Bunny Hop',   short: 'Hop',   move: 'Jump',                key: 'SPACE' }
-        ]
-    },
-    'games/mainframe-boss.html': {
-        title: 'MAINFRAME SHOWDOWN',
-        ar: 1.3333,
-        target: 'Boss Finale · Full Body',
-        banner: 'assets/sprites/boss/mainframe_bg.png',
-        accent: '#ff2a6d',
-        desc: 'Confront the rogue AI VEX-9 across 3 phases — deflect plasma bolts, shatter shield drones, reflect lasers, and surge the Cure Drive.',
-        controls: [
-            { action: 'Deflect Bolts', short: 'Punch',    move: 'Punch',            key: '→ / F' },
-            { action: 'Break Armor',   short: 'Uppercut', move: 'Uppercut',         key: 'E / Q' },
-            { action: 'Upload Cure',   short: 'Cure',     move: 'Arms Up',          key: '↑' },
-            { action: 'Reflect Laser', short: 'Guard',    move: 'Guard (hold)',     key: 'G HOLD' },
-            { action: 'Jump Wave',     short: 'Jump',     move: 'Jump',             key: 'SPACE' },
-            { action: 'Duck Beam',     short: 'Squat',    move: 'Squat (hold)',     key: '↓ HOLD' }
-        ]
-    },
-    'games/resonance-sanctuary.html': {
-        title: 'RESONANCE SANCTUARY',
-        ar: 1.3333,
-        target: 'Cool-Down · rPPG & AUM',
-        banner: 'assets/sprites/sanctuary/sanctuary_bg.png',
-        accent: '#22e58b',
-        desc: 'Calm your heart rate below threshold (rPPG) and complete 5 long harmonic AUM chants on the live power graph to stabilize the city.',
-        controls: [
-            { action: 'Chant AUM (5x)',    short: 'AUM',   move: 'Mic: Long AUM',  key: 'SPACE HOLD' },
-            { action: 'Test Interference', short: 'Noise', move: 'Speak / Noise',  key: 'X HOLD' }
-        ]
-    }
-};
+// Per-game presentation derived from the single registry (js/games-registry.js).
+const GAME_META = (typeof GamesRegistry !== 'undefined')
+    ? GamesRegistry.toMetaMap()
+    : {};
 
 let _activeGameFile = null;
 
@@ -202,8 +75,12 @@ let _activeGameFile = null;
 function renderGameGrid() {
     const grid = document.getElementById('game-grid');
     if (!grid) return;
+    const entries = Object.entries(GAME_META);
+    document.querySelectorAll('[data-game-count]').forEach((el) => {
+        el.innerText = `${entries.length} GAMES`;
+    });
     const isKb = !!window.KEYBOARD_MODE;
-    grid.innerHTML = Object.entries(GAME_META).map(([file, m]) => {
+    grid.innerHTML = entries.map(([file, m]) => {
         const chips = m.controls.slice(0, 3).map(c =>
             isKb
                 ? `<span class="ctrl-chip"><kbd>${c.key}</kbd> ${c.short || c.action}</span>`
@@ -597,7 +474,11 @@ function launchMVP(filename, opts) {
     const frame = document.getElementById('game-frame');
     frame.dataset.loaded = '0';
     frame.addEventListener('load', () => { frame.dataset.loaded = '1'; }, { once: true });
-    frame.src = filename;
+    let targetSrc = filename;
+    if (filename === 'games/resonance-sanctuary.html' && typeof StudyLogger !== 'undefined' && typeof location !== 'undefined') {
+        targetSrc += StudyLogger.buildForwardQuery(location.search);
+    }
+    frame.src = targetSrc;
 
     if (typeof motionBus !== 'undefined') motionBus.attachFrame(frame);
     if (!deferStart && typeof GameAudio !== 'undefined') GameAudio.start(filename);

@@ -100,17 +100,33 @@ window.onMotionControl = (action, msg) => { /* any other hub control message */ 
 ```
 
 ## 4. Register the game in the hub
-Registration is the only change outside your own game file.
+Registration is a **single entry** in `js/games-registry.js` — the only change outside your own game file.
 
-| File | Change | Needed? |
-|---|---|---|
-| `index.html` | add a `.game-card` calling `launchMVP('games/your-game.html')` | **Required** to show the game in the menu |
-| `js/hub.js` | add entries to `GAME_PRIMARY_MOVE` and `GAME_META` (title, aspect ratio, move instructions) | Recommended; without them the hub uses a default title, a 4:3 frame and no move hints |
-| `js/game-audio.js` | add a chiptune theme in `GAME_MUSIC` | Optional |
-| `js/circuit.js` | add the game to `ALL_CIRCUIT_STAGES` (custom circuit picker) and, if wanted, to a preset in `CIRCUIT_PRESETS` | Optional, only to include it in workout circuits |
+Append one object to the `GAMES` array in `js/games-registry.js`:
 
-You never need to edit `js/motion-bus.js`, `js/motion-bridge.js`, `js/pose-detector.js` or any
-other game.
+```js
+{
+    file: 'games/your-game.html',
+    title: 'YOUR GAME TITLE',
+    ar: 1.3333,                              // stage aspect ratio (e.g. 4/3 or 2)
+    target: 'Legs · Cardio',
+    banner: 'assets/sprites/rooftop/city_mid.png',
+    accent: '#00e5ff',
+    desc: 'One-sentence description shown on the arcade cartridge card.',
+    primaryMove: 'jump',                     // default coach cue before live game cues
+    muscleGroup: 'Legs & Parkour',           // analytics coverage ring bucket
+    circuit: { exercise: 'JUMP DRILLS', target: 'Legs', phase: 'HIIT' }, // optional
+    music: { tempo: 140, root: 220, wave: 'square', hat: true, lead: [0, 3, 5, 7], bass: [0, 7] }, // optional
+    controls: [
+        { action: 'Jump', short: 'Jump', move: 'Jump', key: 'SPACE' },
+        { action: 'Duck', short: 'Duck', move: 'Squat (hold)', key: '↓ HOLD' }
+    ]
+}
+```
+
+The arcade deck grid and game count in `index.html`, HUD controls (`js/hub.js`), chiptune soundtrack (`js/game-audio.js`), custom circuit picker (`js/circuit.js`), and analytics muscle-group map (`js/engagement.js`) all read automatically from `js/games-registry.js`.
+
+You never need to edit `index.html`, `js/hub.js`, `js/motion-bus.js`, `js/motion-bridge.js`, `js/pose-detector.js` or any other game.
 
 ## 5. Test without a camera
 With the hub open, use the browser console:

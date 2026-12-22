@@ -13,6 +13,17 @@
     const CFG_KEY = 'fitarcade.sheetsConfig';
     const QUEUE_KEY = 'fitarcade.sheetsQueue';
     const MAX_QUEUE = 60;
+    const DEFAULT_ENDPOINT_URL = 'https://script.google.com/macros/s/AKfycbxTbsaFiZAMGcQuTvqO_PSjxtkguwTgBzMy8gIDB81aUO0hZPTfmfcMVcxjMfCMFTID/exec';
+    const LIVE_HOSTS = new Set(['fitarcade.onlysanket.in', 'sanketsalvinitk.github.io']);
+
+    function resolveDefaultEndpoint(hostname) {
+        const host = hostname !== undefined
+            ? String(hostname || '').toLowerCase()
+            : (typeof location !== 'undefined' && location && location.hostname
+                ? String(location.hostname).toLowerCase()
+                : '');
+        return LIVE_HOSTS.has(host) ? DEFAULT_ENDPOINT_URL : '';
+    }
 
     function randomPlayerId() {
         const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -23,14 +34,16 @@
 
     function loadConfig(storage) {
         const ls = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+        const defaultUrl = resolveDefaultEndpoint();
         const defaults = {
-            endpointUrl: '',
+            endpointUrl: defaultUrl,
             token: '',
             playerId: randomPlayerId(),
             nickname: 'NOVA_PLAYER',
             participantId: '',
             autoSync: true,
-            logTelemetry: false
+            logTelemetry: false,
+            customCleared: false
         };
         if (!ls) return defaults;
         try {
@@ -40,9 +53,14 @@
                 return defaults;
             }
             const parsed = JSON.parse(raw);
-            return Object.assign(defaults, parsed, {
+            const merged = Object.assign(defaults, parsed, {
                 playerId: (parsed && parsed.playerId) ? String(parsed.playerId).trim() : defaults.playerId
             });
+            // Auto-upgrade blank endpointUrl on live deployed hosts unless the user explicitly cleared it
+            if (!merged.endpointUrl && !merged.customCleared && defaultUrl) {
+                merged.endpointUrl = defaultUrl;
+            }
+            return merged;
         } catch (_) {
             return defaults;
         }
@@ -53,6 +71,9 @@
         const cur = loadConfig(ls);
         const next = Object.assign({}, cur, patch || {});
         next.endpointUrl = String(next.endpointUrl || '').trim();
+        if (patch && Object.prototype.hasOwnProperty.call(patch, 'endpointUrl')) {
+            next.customCleared = next.endpointUrl === '';
+        }
         next.token = String(next.token || '').trim();
         next.playerId = String(next.playerId || cur.playerId || randomPlayerId()).trim();
         next.nickname = String(next.nickname || 'NOVA_PLAYER').trim().slice(0, 32);
@@ -142,6 +163,8 @@
     }
 
     const SheetsBackend = {
+        DEFAULT_ENDPOINT_URL,
+        resolveDefaultEndpoint,
         loadConfig,
         saveConfig,
         loadQueue,

@@ -93,3 +93,13 @@ test('SheetsBackend pullProfile merges remote XP, Story stars, and HighScores wi
     assert.equal(StoryEngine.loadProgress(fakeLS).unlocked, 5);
     assert.equal(StoryEngine.loadProgress(fakeLS).stars['0'], 3);
 });
+
+test('SheetsBackend auto-connects live deployed hosts while keeping localhost/CI isolated', () => {
+    const { SheetsBackend } = loadSheets();
+    assert.match(SheetsBackend.DEFAULT_ENDPOINT_URL, /^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/);
+    assert.equal(SheetsBackend.resolveDefaultEndpoint('fitarcade.onlysanket.in'), SheetsBackend.DEFAULT_ENDPOINT_URL);
+    assert.equal(SheetsBackend.resolveDefaultEndpoint('sanketsalvinitk.github.io'), SheetsBackend.DEFAULT_ENDPOINT_URL);
+    assert.equal(SheetsBackend.resolveDefaultEndpoint('localhost'), '');
+    assert.equal(SheetsBackend.resolveDefaultEndpoint('127.0.0.1'), '');
+    assert.equal(SheetsBackend.resolveDefaultEndpoint(''), '');
+});

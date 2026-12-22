@@ -12,6 +12,13 @@ webcam → PoseDetector → MotionBus (hub) ──postMessage──► MotionBri
 
 So adding a game means **declaring a mapping**, not rewriting game logic.
 
+**Quick start:** copy `games/_template.html`, a dependency-free game that already reacts to two
+motions and reports its score, and change it into your own game.
+
+**Same-site requirement:** the hub only exchanges messages with game pages served from its own
+origin, so your game file must live in `games/` on the same site. A game hosted on another
+domain cannot be embedded; copy its files into `games/` instead.
+
 ## 1. Declare a motion map and load the bridge
 Place your game HTML inside `games/` and add the following to its `<head>`, *before* the game code:
 
@@ -49,15 +56,36 @@ Place your game HTML inside `games/` and add the following to its `<head>`, *bef
 | `guard` | `isGuarding` |
 | `wideStance` | `isWideStance` |
 | `curlingLeft` / `curlingRight` | `isCurlingLeft` / `isCurlingRight` |
+| `armFlap` | `isArmFlap` |
+| `latPull` | `isLatPull` |
 
-The canonical list lives in `MotionBus.edgeMap` (`js/motion-bus.js`).
+These are all 22 discrete events. The canonical list lives in `MotionBus.edgeMap`
+(`js/motion-bus.js`). Use only these names: a new motion needs changes to `PoseDetector` and
+`MotionBus`, plus a coach animation and tests, so please open an issue first.
 
-## 2. (Optional) report score and game over
+### Rep counting follows your `MOTION_MAP`
+When your page loads, the bridge automatically sends the hub a `ready` message listing the keys
+of your `MOTION_MAP`. The hub then counts reps only for those motions, so a player's arm swing
+does not add reps to a leg-only game. You do not need to call anything for this.
+
+## 2. (Optional) report score, game over and victory
 ```js
-window.MotionBridge.reportScore(score);    // e.g. every 250 ms
-window.MotionBridge.reportGameOver(score); // when the run ends
+window.MotionBridge.reportScore(score);                  // e.g. every 250 ms
+window.MotionBridge.reportGameOver(score);               // when the run ends in failure
+window.MotionBridge.reportVictory(score, { boss: 'X' }); // when the player wins (extra fields optional)
 ```
 The hub shows the score in its HUD and in the end-of-workout summary.
+
+## 2b. (Optional) pause and heart-rate data
+```js
+window.MotionBridge.onPause((paused) => { /* stop or resume your game loop */ });
+window.MotionBridge.onBio((bio) => {
+  // bio = { bpm, zone, confidence, restHR, targetHR }; also readable as window.MOTION_BIO
+  if (bio.confidence >= 0.3) { /* treat bio.bpm as a usable estimate */ }
+});
+```
+The heart-rate estimate comes from the webcam (rPPG). It is experimental, so check
+`confidence` before relying on it.
 
 ## 3. (Optional) honour adaptive difficulty and rhythm mode
 The hub adapts the pace to the player. Read these globals wherever your game sets speed or
@@ -72,10 +100,17 @@ window.onMotionControl = (action, msg) => { /* any other hub control message */ 
 ```
 
 ## 4. Register the game in the hub
-- `index.html`: add a `.game-card` calling `launchMVP('games/your-game.html')`;
-- `js/hub.js`: add entries to `GAME_PRIMARY_MOVE` and `GAME_META` (title, aspect ratio, move instructions);
-- `js/game-audio.js`: optionally add a chiptune theme in `GAME_MUSIC`;
-- `js/circuit.js`: optionally add the game to `WORKOUT_PROGRAM` to include it in the workout circuit.
+Registration is the only change outside your own game file.
+
+| File | Change | Needed? |
+|---|---|---|
+| `index.html` | add a `.game-card` calling `launchMVP('games/your-game.html')` | **Required** to show the game in the menu |
+| `js/hub.js` | add entries to `GAME_PRIMARY_MOVE` and `GAME_META` (title, aspect ratio, move instructions) | Recommended; without them the hub uses a default title, a 4:3 frame and no move hints |
+| `js/game-audio.js` | add a chiptune theme in `GAME_MUSIC` | Optional |
+| `js/circuit.js` | add the game to `ALL_CIRCUIT_STAGES` (custom circuit picker) and, if wanted, to a preset in `CIRCUIT_PRESETS` | Optional, only to include it in workout circuits |
+
+You never need to edit `js/motion-bus.js`, `js/motion-bridge.js`, `js/pose-detector.js` or any
+other game.
 
 ## 5. Test without a camera
 With the hub open, use the browser console:
@@ -85,3 +120,5 @@ motionBus.debugFire('jump');          // a tap
 motionBus.debugFire('squat', 800);    // hold for 800 ms
 ```
 `debugFire` follows the same pose → key → game path as a real detection.
+
+Then run `npm test` (all tests must still pass) and open a pull request using the template.

@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FIT-ARCADE starter game</title>
+<!--
+  FIT-ARCADE starter game: copy this file to games/your-game.html and make it your own.
+  It is an ordinary keyboard game. The hub turns body movements into the keys below,
+  so the game itself never touches the camera. See docs/adding-a-game.md.
+
+  Controls:  Space = jump (body: jump)   Arrow Down = duck while held (body: squat)
+-->
+<script>
+  // 1. Declare which motions your game uses and which key each one presses.
+  //    Event names must come from the 22 listed in docs/adding-a-game.md.
+  window.MOTION_MAP = {
+    jump:  { type: 'tap',  code: 'Space',     keyCode: 32, key: ' ' },
+    squat: { type: 'hold', code: 'ArrowDown', keyCode: 40, key: 'ArrowDown', state: 'isSquatting' }
+  };
+</script>
+<!-- 2. Load the bridge before your game code. It also tells the hub which moves to count as reps. -->
+<script src="../js/motion-bridge.js"></script>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0e14; display: flex; align-items: center; justify-content: center; }
+  canvas { width: 100%; max-width: 960px; aspect-ratio: 4 / 3; image-rendering: pixelated; }
+</style>
+</head>
+<body>
+<canvas id="c" width="320" height="240"></canvas>
+<script>
+(function () {
+  const cv = document.getElementById('c');
+  const ctx = cv.getContext('2d');
+  const GROUND = 200;
+  const player = { x: 50, y: GROUND, vy: 0, ducking: false };
+  let obstacles = [], score = 0, over = false, paused = false, spawnIn = 1.2, last = performance.now();
+
+  // Ordinary keyboard input: the bridge sends exactly these key events.
+  addEventListener('keydown', (e) => {
+    if (e.code === 'Space') {
+      if (over) return restart();
+      if (player.y >= GROUND) player.vy = -260;
+    }
+    if (e.code === 'ArrowDown') player.ducking = true;
+  });
+  addEventListener('keyup', (e) => { if (e.code === 'ArrowDown') player.ducking = false; });
+
+  // 3. Optional hub hooks: pause/resume from the hub's pause button.
+  if (window.MotionBridge) window.MotionBridge.onPause((p) => { paused = !!p; last = performance.now(); });
+
+  function restart() { obstacles = []; score = 0; over = false; spawnIn = 1.2; player.y = GROUND; player.vy = 0; }
+
+  function spawn() {
+    const high = Math.random() < 0.4;   // high obstacles must be ducked under, low ones jumped over
+    obstacles.push({ x: 330, w: 14, h: high ? 16 : 22, y: high ? GROUND - 34 : GROUND - 22, high });
+  }
+
+  function step(dt) {
+    // 4. Optional: honour the hub's adaptive difficulty (about 0.47-1.44, default 1).
+    const speed = 120 * (window.MOTION_DIFFICULTY || 1);
+    player.vy += 700 * dt; player.y = Math.min(GROUND, player.y + player.vy * dt);
+    if (player.y >= GROUND) player.vy = 0;
+    spawnIn -= dt; if (spawnIn <= 0) { spawn(); spawnIn = 1.1 + Math.random() * 0.9; }
+    const ph = player.ducking ? 12 : 24, top = player.y - ph;
+    for (const o of obstacles) {
+      o.x -= speed * dt;
+      const hit = o.x < player.x + 14 && o.x + o.w > player.x && o.y < player.y && o.y + o.h > top;
+      if (hit) {
+        over = true;
+        if (window.MotionBridge) window.MotionBridge.reportGameOver(Math.floor(score));   // 5. report the end
+        return;
+      }
+    }
+    obstacles = obstacles.filter((o) => o.x > -20);
+    score += dt * 10;
+  }
+
+  function draw() {
+    ctx.fillStyle = '#0b0e14'; ctx.fillRect(0, 0, 320, 240);
+    ctx.fillStyle = '#1e293b'; ctx.fillRect(0, GROUND, 320, 40);
+    const ph = player.ducking ? 12 : 24;
+    ctx.fillStyle = '#00e5ff'; ctx.fillRect(player.x, player.y - ph, 14, ph);
+    for (const o of obstacles) { ctx.fillStyle = o.high ? '#ff2a6d' : '#ffb800'; ctx.fillRect(o.x, o.y, o.w, o.h); }
+    ctx.fillStyle = '#e2e8f0'; ctx.font = '10px monospace';
+    ctx.fillText('SCORE ' + Math.floor(score), 8, 14);
+    ctx.fillText('JUMP = Space   DUCK = Arrow Down', 8, 232);
+    if (over) ctx.fillText('GAME OVER - jump to restart', 82, 110);
+  }
+
+  let sinceReport = 0;
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (!paused && !over) {
+      step(dt);
+      sinceReport += dt;
+      if (sinceReport > 0.25 && window.MotionBridge) { window.MotionBridge.reportScore(Math.floor(score)); sinceReport = 0; }  // 6. live score
+    }
+    draw();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

@@ -66,10 +66,12 @@ Driven by **MediaPipe Tasks Vision `PoseLandmarker`** (GPU delegate with automat
 - **Guided Circuits & Custom Presets:** 5 ready presets (*Full-Body*, *Upper HIIT*, *Legs & Cardio*, *Seated Desk Reset*, *Zen Flow*) plus a 9-stage custom checkbox picker and shareable summary cards.
 - **Free Play + Engagement Suite:** Rotating Daily Challenges, 12 unlockable Trophy Badges with live arcade toasts, Workout Analytics modal (`REPS / KCAL / AVG HR` SVG trends + 6-zone Muscle Coverage donut + CSV/JSON export), and per-game Personal Bests.
 
-### 🧭 Newcomer Onboarding, Profiles & Zero-Server Cloud Sync
+### 🧭 Newcomer Onboarding, Creator Studio, Hands-Free Feedback & Cloud Sync
 - **Built-in Field Guide & Spotlight Tour:** Visual Welcome Gate with 40s preview trailer, 4-tab **`? GUIDE`** (including 8 looping Nova coach GIFs), and an automatic first-visit 4-step Hub Spotlight Tour.
 - **Nova Coach Mission Briefings:** 14 looping Nova GIFs with interactive warm-up cards that check green as you test each move on camera.
-- **Sign Up / Log In & Global Leaderboard:** Optional zero-server **Google Sheets + Apps Script** backend ([docs/google-sheets-backend.md](docs/google-sheets-backend.md)) with Web Crypto PBKDF2-SHA-256 auth (random 16-byte per-user salt, 100,000 iterations), offline retry queue, cross-device profile sync, and Global Arcade Leaderboard.
+- **In-App Creator Studio & Community Games:** 4-tab workbench (`Sprite & Theme Kit`, `Submit & Motion Map`, `My Submissions & Analytics`, `Admin & Study A`) with a themed Phaser 3 starter generator, live client-side security scanner (`npm run verify:games`), sandboxed `<iframe sandbox="allow-scripts">` + `connect-src 'none'` community game runner, per-game play/rating analytics, and CSV exports.
+- **Zero-Touch Hands-Free Post-Game Feedback:** Rate any stage 1–5★ right on the Workout Summary screen without touching the laptop — either via **Acoustic Claps** (1–5 claps, auto-submits after a 2.2 s quiet pause) or **Body Gestures** (`Lean / Punch L/R` to adjust stars, `Arms Overhead / Jump` to confirm).
+- **Sign Up / Log In, Admin Cohort Overview & Global Leaderboard:** Optional zero-server **Google Sheets + Apps Script** backend ([docs/google-sheets-backend.md](docs/google-sheets-backend.md)) with Web Crypto PBKDF2-SHA-256 auth (random 16-byte per-user salt, 100,000 iterations), offline retry queue, cross-device profile sync, Global Arcade Leaderboard, and an Admin Overview dashboard filtering developers and study cohorts.
 
 ---
 
@@ -91,11 +93,12 @@ Webcam & microphone require **HTTPS or `localhost`**. Stand 5–8 ft back so you
 
 ---
 
-## Automated Tests
+## Automated Tests & Security Gate
 ```bash
 npm test
+npm run verify:games
 ```
-Runs **83 automated unit tests** across 17 test files via Node's built-in test runner (no camera required), covering `GamesRegistry`, `PoseDetector` (`PoseLandmarker` GPU→CPU fallback, 2-pose foreground lock, metric 3D `worldLandmarks`, combat priority), `MotionBus`, `MotionBridge`, `HeroSprites`, `AumAnalyzer`, `StudyLogger`, all 3 `rPPG` extractors (`green` / `POS` / `CHROM`), `EffortEstimator`, personalization, `StoryEngine`, `MissionBriefing`, `Engagement`, `AuthProfile` (PBKDF2-SHA-256), `SheetsBackend`, `OmegaProtocol`, and `Onboarding`. CI runs on every push.
+Runs **90 automated unit tests** across 20 test files via Node's built-in test runner (no camera required), covering `GamesRegistry`, `PoseDetector` (`PoseLandmarker` GPU→CPU fallback, 2-pose foreground lock, metric 3D `worldLandmarks`, combat priority), `MotionBus`, `MotionBridge`, `HeroSprites`, `AumAnalyzer`, `StudyLogger`, `CreatorStudio`, `HandsFreeFeedback` (`ClapCounter` & `GestureRatingController`), community security verification, all 3 `rPPG` extractors (`green` / `POS` / `CHROM`), `EffortEstimator`, personalization, `StoryEngine`, `MissionBriefing`, `Engagement`, `AuthProfile` (PBKDF2-SHA-256), `SheetsBackend`, `OmegaProtocol`, and `Onboarding`. `npm run verify:games` validates all shipped stages and `_template.html` against the compatibility and security gate. Both run in CI on every push.
 
 ---
 
@@ -142,10 +145,11 @@ mic ──► AumAnalyzer (FFT harmonic purity) ──► Resonance Sanctuary co
 | `js/games-registry.js` | single game registry driving the hub grid, HUD controls, music, circuits, and muscle coverage |
 | `js/omega-protocol.js`, `js/onboarding.js` | 21-Day Habit Engine, VEX-9 Shield, Cryo-Shields, Field Guide & 4-Step Hub Spotlight Tour |
 | `js/engagement.js`, `js/auth-profile.js`, `js/sheets-backend.js` | Daily Challenges, 12 Trophies, Analytics SVG charts, PBKDF2-SHA-256 auth & Google Sheets sync |
+| `js/creator-studio.js`, `js/creator-studio-ui.js`, `js/handsfree-feedback.js` | In-app Creator Studio, sandboxed community runner, Admin cohort dashboard & clap/gesture post-game feedback |
 | `js/story-data.js`, `js/story-engine.js`, `js/mission-briefing.js` | Story Campaign, dual Arcane/16-bit cutscene engine, TransitionPlayer, Mission Briefings & LiveCoach |
 | `js/pose-detector.js`, `js/motion-bus.js`, `js/motion-bridge.js` | MediaPipe Pose wrapper, combat priority, `activeMoves` filtering & origin-checked iframe seam |
 | `js/rppg.js`, `js/aum-analyzer.js`, `js/effort.js`, `js/personalize.js`, `js/study-logger.js` | contactless heart rate, AUM FFT analyzer, effort, adaptive difficulty & optional Sanctuary study logger |
-| `tools/`, `tests/`, `docs/` | Apps Script backend (`Code.gs`), seam latency probe (`seam-latency.html`), research collector, 83 unit tests & guides |
+| `tools/`, `scripts/`, `tests/`, `docs/` | Apps Script backend (`Code.gs`), seam latency probe (`seam-latency.html`), security verifier (`verify-community-game.mjs`), 90 unit tests & guides |
 
 ## Deploy
 The app is static (with `manifest.webmanifest` + `sw.js` PWA caching) and deploys automatically to **GitHub Pages** via `.github/workflows/deploy.yml` on every push to `main`.

@@ -70,15 +70,60 @@ const GAME_META = (typeof GamesRegistry !== 'undefined')
     : {};
 
 let _activeGameFile = null;
+let _arcadeFilter = 'all';
+
+function _escapeHtml(s) {
+    return String(s || '').replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[ch]);
+}
+
+function _safeHttpUrl(u) {
+    const s = String(u || '').trim();
+    return /^https?:\/\/[^\s"'<>]+$/i.test(s) ? s : '';
+}
+
+function setArcadeFilter(mode) {
+    _arcadeFilter = (mode === 'official' || mode === 'community') ? mode : 'all';
+    document.querySelectorAll('.arcade-filter-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.arcadeFilter === _arcadeFilter);
+    });
+    renderGameGrid();
+}
+
+function openSubmitGameModal() {
+    const m = document.getElementById('submit-game-modal');
+    if (m) m.classList.add('active');
+}
+
+function closeSubmitGameModal() {
+    const m = document.getElementById('submit-game-modal');
+    if (m) m.classList.remove('active');
+}
 
 /** Render crisp 16-bit Arcade Cartridge Cards into #game-grid, adapting control chips to Exergame vs Keyboard mode. */
 function renderGameGrid() {
     const grid = document.getElementById('game-grid');
     if (!grid) return;
-    const entries = Object.entries(GAME_META);
+    const allEntries = Object.entries(GAME_META);
     document.querySelectorAll('[data-game-count]').forEach((el) => {
-        el.innerText = `${entries.length} GAMES`;
+        el.innerText = `${allEntries.length} GAMES`;
     });
+    const entries = allEntries.filter(([, m]) => {
+        if (_arcadeFilter === 'community') return !!m.community;
+        if (_arcadeFilter === 'official') return !m.community;
+        return true;
+    });
+    if (entries.length === 0 && _arcadeFilter === 'community') {
+        grid.innerHTML = `
+            <div class="community-empty-card">
+                <h3>BE THE FIRST COMMUNITY DEVELOPER</h3>
+                <p>No community-contributed cartridges merged yet. Drop an HTML5 game into <code>games/</code>, declare <code>window.MOTION_MAP</code>, add your credit in <code>js/games-registry.js</code>, and open a PR.</p>
+                <button type="button" class="btn-arcade yellow" onclick="openSubmitGameModal()">+ SUBMIT YOUR GAME</button>
+            </div>
+        `;
+        return;
+    }
     const isKb = !!window.KEYBOARD_MODE;
     grid.innerHTML = entries.map(([file, m]) => {
         const chips = m.controls.slice(0, 3).map(c =>
@@ -88,15 +133,27 @@ function renderGameGrid() {
         ).join('');
         const best = (typeof Store !== 'undefined' && typeof Store.getBestScore === 'function') ? Store.getBestScore(file) : 0;
         const bestBadge = best > 0 ? `<span class="game-best-pill">BEST ${best.toLocaleString()}</span>` : '';
+        const communityBadge = m.community ? '<span class="game-community-pill">COMMUNITY</span>' : '';
+        let authorRow = '';
+        if (m.author && m.author.name) {
+            const safeName = _escapeHtml(m.author.name);
+            const safeHandle = m.author.handle ? ` (@${_escapeHtml(m.author.handle)})` : '';
+            const safeUrl = _safeHttpUrl(m.author.url);
+            authorRow = safeUrl
+                ? `<div class="game-author-row">by <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${safeName}${safeHandle}</a></div>`
+                : `<div class="game-author-row">by <span>${safeName}${safeHandle}</span></div>`;
+        }
         return `
             <article class="game-card" style="--card-accent:${m.accent}" onclick="launchGameWithBriefing('${file}')" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();launchGameWithBriefing('${file}');}">
                 <div class="game-card-banner" style="background-image:url('${m.banner}')">
                     <span class="game-target">${m.target}</span>
+                    ${communityBadge}
                     ${bestBadge}
                     <span class="game-play-pill">PLAY</span>
                 </div>
                 <div class="game-card-body">
                     <h3 class="game-title">${m.title}</h3>
+                    ${authorRow}
                     <p class="game-desc">${m.desc}</p>
                     <div class="game-ctrl-chips">${chips}</div>
                 </div>
@@ -443,6 +500,20 @@ function launchMVP(filename, opts) {
     if (stage) stage.style.setProperty('--ar-num', meta.ar);
     const titleEl = document.getElementById('hud-title');
     if (titleEl) titleEl.innerText = meta.title;
+    const authorEl = document.getElementById('hud-author-credit');
+    if (authorEl) {
+        if (meta.author && meta.author.name) {
+            const safeName = _escapeHtml(meta.author.name);
+            const safeUrl = _safeHttpUrl(meta.author.url);
+            authorEl.innerHTML = safeUrl
+                ? `Community Game · by <a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${safeName}</a>`
+                : `Community Game · by ${safeName}`;
+            authorEl.style.display = 'block';
+        } else {
+            authorEl.innerHTML = '';
+            authorEl.style.display = 'none';
+        }
+    }
 
     const instr = document.getElementById('game-instructions-text');
     if (instr) instr.innerHTML = renderControlTable(meta);

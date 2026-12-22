@@ -120,7 +120,10 @@ Append one object to the `GAMES` array in `js/games-registry.js`:
     controls: [
         { action: 'Jump', short: 'Jump', move: 'Jump', key: 'SPACE' },
         { action: 'Duck', short: 'Duck', move: 'Squat (hold)', key: '↓ HOLD' }
-    ]
+    ],
+    // Community submissions: include these two fields so your credit badge appears on the card & HUD
+    community: true,
+    author: { name: 'Your Name', handle: 'your-github', url: 'https://github.com/your-github' }
 }
 ```
 
@@ -128,7 +131,14 @@ The arcade deck grid and game count in `index.html`, HUD controls (`js/hub.js`),
 
 You never need to edit `index.html`, `js/hub.js`, `js/motion-bus.js`, `js/motion-bridge.js`, `js/pose-detector.js` or any other game.
 
-## 5. Test without a camera
+## 5. Automated compatibility & security check
+Every Pull Request runs both `npm test` and `npm run verify:games` automatically in GitHub Actions. Community games (`community: true`) must pass:
+- Valid `window.MOTION_MAP` using only the 22 canonical events + `../js/motion-bridge.js` import
+- Valid `author.name` (and `https://` `author.url` if provided) in `js/games-registry.js`
+- File size `<= 2 MB`
+- No network exfiltration (`fetch`, `XMLHttpRequest`, `WebSocket`, `sendBeacon`), no direct camera/mic calls (`getUserMedia`), no `document.cookie`, no `window.parent.document` / `eval`, and only local `../js/` or allowlisted Phaser 3 / Three.js scripts
+
+## 6. Test without a camera
 With the hub open, use the browser console:
 ```js
 launchMVP('games/your-game.html');
@@ -137,4 +147,4 @@ motionBus.debugFire('squat', 800);    // hold for 800 ms
 ```
 `debugFire` follows the same pose → key → game path as a real detection.
 
-Then run `npm test` (all tests must still pass) and open a pull request using the template.
+Then run `npm test` and `npm run verify:games` (both must pass) and open a pull request using the template. Once approved and merged by the maintainer, your game deploys live with your developer credit!

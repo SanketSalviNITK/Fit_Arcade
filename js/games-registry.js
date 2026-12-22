@@ -1,9 +1,10 @@
 /**
  * FIT-ARCADE Single Game Registry (DOM-free).
  *
- * Adding a new game stage requires ONLY:
+ * Adding a new game stage (official or community-contributed) requires ONLY:
  *   1. Drop your standalone HTML5 game into `games/<your-game>.html`
- *   2. Append one entry to `GAMES` below.
+ *   2. Append one entry to `GAMES` below (community submissions set `community: true`
+ *      and `author: { name: 'Your Name', handle: 'github-handle', url: 'https://github.com/...' }`).
  *
  * The arcade deck grid (`index.html` / `js/hub.js`), dynamic game count badges,
  * default coach move (`GAME_PRIMARY_MOVE`), chiptune soundtrack (`js/game-audio.js`),
@@ -188,7 +189,9 @@
                 banner: g.banner || 'assets/sprites/rooftop/city_mid.png',
                 accent: g.accent || '#00e5ff',
                 desc: g.desc || '',
-                controls: Array.isArray(g.controls) ? g.controls : []
+                controls: Array.isArray(g.controls) ? g.controls : [],
+                community: !!g.community,
+                author: g.author && g.author.name ? g.author : null
             };
         }
         return out;

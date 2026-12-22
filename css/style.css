@@ -3289,3 +3289,186 @@ kbd {
     .guide-hero-card { grid-template-columns: 1fr; }
     .guide-pillars-grid, .guide-modes-grid, .guide-setup-grid, .guide-moves-grid { grid-template-columns: 1fr; }
 }
+
+/* ============================================================================
+   COMMUNITY ARCADE CREDITS, FILTERS & SUBMIT-A-GAME MODAL
+   ============================================================================ */
+.section-bar-right {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.arcade-filter-bar {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    background: var(--bg-well);
+    border: 1px solid var(--border-subtle);
+    border-radius: 7px;
+    padding: 0.16rem;
+}
+
+.arcade-filter-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 0.64rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    padding: 0.25rem 0.52rem;
+    border-radius: 5px;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.arcade-filter-btn:hover { color: var(--text-primary); }
+.arcade-filter-btn.active {
+    background: rgba(0, 229, 255, 0.16);
+    color: var(--accent-cyan);
+}
+
+.game-community-pill {
+    position: absolute;
+    top: 0.55rem;
+    right: 0.55rem;
+    padding: 0.16rem 0.48rem;
+    border-radius: 5px;
+    background: rgba(168, 85, 247, 0.9);
+    color: #fff;
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+}
+
+.game-author-row {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    color: var(--text-muted);
+    margin: -0.15rem 0 0.35rem;
+}
+
+.game-author-row a {
+    color: var(--accent-cyan);
+    text-decoration: none;
+    font-weight: 700;
+}
+.game-author-row a:hover { text-decoration: underline; }
+
+.game-marquee-heading {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 0;
+}
+
+.hud-author-credit {
+    display: none;
+    font-family: var(--font-mono);
+    font-size: 0.64rem;
+    color: var(--text-muted);
+}
+.hud-author-credit a {
+    color: var(--accent-cyan);
+    text-decoration: none;
+    font-weight: 700;
+}
+.hud-author-credit a:hover { text-decoration: underline; }
+
+.community-empty-card {
+    grid-column: 1 / -1;
+    text-align: center;
+    padding: 2rem 1.4rem;
+    background: var(--bg-surface);
+    border: 1px dashed rgba(0, 229, 255, 0.4);
+    border-radius: var(--radius-lg);
+}
+.community-empty-card h3 {
+    font-family: var(--font-pixel);
+    font-size: 0.85rem;
+    color: var(--accent-cyan);
+    margin: 0 0 0.55rem;
+}
+.community-empty-card p {
+    font-size: 0.84rem;
+    color: var(--text-secondary);
+    max-width: 560px;
+    margin: 0 auto 1rem;
+    line-height: 1.5;
+}
+
+.submit-game-modal-panel {
+    width: min(760px, 94vw);
+    max-height: 88vh;
+    overflow-y: auto;
+    padding: 1.25rem;
+}
+
+.submit-game-lead {
+    font-size: 0.86rem;
+    color: var(--text-secondary);
+    line-height: 1.5;
+    margin: 0 0 1rem;
+}
+
+.submit-steps-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.submit-step-card {
+    background: var(--bg-well);
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    padding: 0.85rem;
+}
+
+.submit-step-num {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 800;
+    color: var(--accent-amber);
+    margin-bottom: 0.3rem;
+}
+
+.submit-step-card h4 {
+    margin: 0 0 0.25rem;
+    font-size: 0.86rem;
+    color: var(--text-primary);
+}
+
+.submit-step-card p {
+    margin: 0;
+    font-size: 0.76rem;
+    line-height: 1.45;
+    color: var(--text-muted);
+}
+
+.submit-code-snippet {
+    background: #060912;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    padding: 0.8rem 1rem;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--accent-emerald);
+    overflow-x: auto;
+    margin: 0 0 1rem;
+}
+
+.submit-game-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    justify-content: flex-end;
+}
+
+@media (max-width: 640px) {
+    .submit-steps-grid { grid-template-columns: 1fr; }
+}

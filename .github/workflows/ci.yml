@@ -21,3 +21,4 @@ jobs:
           node-version: ${{ matrix.node }}
       # The test suite uses only Node's built-in runner — no install step needed.
       - run: npm test
+      - run: npm run verify:games

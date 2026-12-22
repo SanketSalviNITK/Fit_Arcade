@@ -501,10 +501,18 @@
                         <div class="section-bar-left">
                             <h2 class="section-title">ARCADE CARTRIDGES</h2>
                             <span id="arcade-game-count" class="section-count" data-game-count>9 GAMES</span>
+                            <div class="arcade-filter-bar" role="group" aria-label="Filter arcade games">
+                                <button type="button" class="arcade-filter-btn active" data-arcade-filter="all" onclick="setArcadeFilter('all')">ALL</button>
+                                <button type="button" class="arcade-filter-btn" data-arcade-filter="official" onclick="setArcadeFilter('official')">OFFICIAL</button>
+                                <button type="button" class="arcade-filter-btn" data-arcade-filter="community" onclick="setArcadeFilter('community')">COMMUNITY</button>
+                            </div>
                         </div>
-                        <div class="section-mode-hint">
-                            <span class="exergame-only">Showing camera body movements</span>
-                            <span class="keyboard-only">Showing keyboard arcade bindings</span>
+                        <div class="section-bar-right">
+                            <div class="section-mode-hint">
+                                <span class="exergame-only">Showing camera body movements</span>
+                                <span class="keyboard-only">Showing keyboard arcade bindings</span>
+                            </div>
+                            <button type="button" id="btn-submit-game" class="btn-ghost compact-btn accent-cyan" onclick="openSubmitGameModal()">+ SUBMIT A GAME</button>
                         </div>
                     </div>
                     <!-- Populated dynamically by renderGameGrid() in js/hub.js -->
@@ -667,7 +675,10 @@
                 <!-- Center Arcade Cabinet Stage -->
                 <div class="game-stage" id="game-stage">
                     <div class="game-marquee">
-                        <div class="game-marquee-title" id="hud-title">FIT-ARCADE</div>
+                        <div class="game-marquee-heading">
+                            <div class="game-marquee-title" id="hud-title">FIT-ARCADE</div>
+                            <div class="hud-author-credit" id="hud-author-credit"></div>
+                        </div>
                         <div id="motion-hud" class="motion-hud">
                             <div class="motion-hud-stat exergame-only" id="hud-bpm-stat"><span class="motion-hud-label">BPM</span><span id="hud-bpm" class="motion-hud-value">--</span></div>
                             <div class="motion-hud-stat"><span class="motion-hud-label">REPS</span><span id="hud-reps" class="motion-hud-value">0</span></div>
@@ -1181,6 +1192,50 @@
                     <button type="button" id="tour-btn-prev" class="btn-ghost compact-btn" onclick="Onboarding.Tour.prev()">← BACK</button>
                     <button type="button" id="tour-btn-next" class="btn-arcade yellow compact" onclick="Onboarding.Tour.next()">NEXT →</button>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Submit a Community Game Modal -->
+    <div id="submit-game-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="submit-game-title">
+        <div class="arcade-panel submit-game-modal-panel">
+            <div class="panel-header">
+                <span id="submit-game-title">SUBMIT A COMMUNITY EXERGAME</span>
+                <button type="button" class="btn-ghost danger" onclick="closeSubmitGameModal()">CLOSE</button>
+            </div>
+            <p class="submit-game-lead">
+                Build any HTML5 keyboard game (Phaser 3, Three.js, or plain Canvas), map body movements in 5 lines of code, and submit a GitHub Pull Request. Approved games go live on <strong>FIT-ARCADE</strong> with full developer credit!
+            </p>
+            <div class="submit-steps-grid">
+                <div class="submit-step-card">
+                    <span class="submit-step-num">01</span>
+                    <h4>Copy Starter Template</h4>
+                    <p>Fork the repo and copy <code>games/_template.html</code> to <code>games/your-game.html</code>.</p>
+                </div>
+                <div class="submit-step-card">
+                    <span class="submit-step-num">02</span>
+                    <h4>Map Body Motions</h4>
+                    <p>Declare <code>window.MOTION_MAP</code> (choose from 22 moves) and load <code>../js/motion-bridge.js</code>.</p>
+                </div>
+                <div class="submit-step-card">
+                    <span class="submit-step-num">03</span>
+                    <h4>Add Registry + Credit</h4>
+                    <p>Append 1 entry in <code>js/games-registry.js</code> with <code>community: true</code> and your <code>author</code> name &amp; link.</p>
+                </div>
+                <div class="submit-step-card">
+                    <span class="submit-step-num">04</span>
+                    <h4>Automated Security &amp; PR Gate</h4>
+                    <p>GitHub CI checks motion-map validity, zero network exfiltration, and clean boot. Once approved &amp; merged, your game goes live!</p>
+                </div>
+            </div>
+            <pre class="submit-code-snippet"><code>window.MOTION_MAP = {
+  jump:  { type: 'tap',  code: 'Space',     keyCode: 32, key: ' ' },
+  squat: { type: 'hold', code: 'ArrowDown', keyCode: 40, state: 'isSquatting' }
+};</code></pre>
+            <div class="submit-game-actions">
+                <a class="btn-arcade yellow" href="https://github.com/SanketSalviNITK/Fit_Arcade/blob/main/docs/adding-a-game.md" target="_blank" rel="noopener noreferrer">READ DEVELOPER GUIDE</a>
+                <a class="btn-ghost" href="https://github.com/SanketSalviNITK/Fit_Arcade/blob/main/games/_template.html" target="_blank" rel="noopener noreferrer">VIEW _TEMPLATE.HTML</a>
+                <a class="btn-ghost accent-emerald" href="https://github.com/SanketSalviNITK/Fit_Arcade/compare" target="_blank" rel="noopener noreferrer">OPEN PULL REQUEST</a>
             </div>
         </div>
     </div>

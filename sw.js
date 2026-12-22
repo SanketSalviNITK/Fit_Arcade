@@ -4,7 +4,7 @@
  * stale-while-revalidate for static assets & CDN engines (Phaser, Three.js, MediaPipe)
  * so repeat visits boot fast and stay resilient on flaky Wi-Fi.
  */
-const CACHE_NAME = 'fit-arcade-v8';
+const CACHE_NAME = 'fit-arcade-v9';
 
 const CORE_SHELL = [
     './',

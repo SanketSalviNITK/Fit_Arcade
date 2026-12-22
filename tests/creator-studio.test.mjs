@@ -80,5 +80,39 @@ test('CreatorStudio end-to-end local submit -> admin approve -> plays -> 1-5 sta
     assert.equal(mine[0].avgRating, 4.5);
 
     const gas = fs.readFileSync('tools/google-apps-script/Code.gs', 'utf8');
-    assert.ok(gas.includes('CommunityGames') && gas.includes('GameRatings') && gas.includes('function _reviewCommunityGame'));
+    assert.ok(gas.includes('CommunityGames') && gas.includes('GameRatings') && gas.includes('function _reviewCommunityGame') && gas.includes('function _readAdminOverview'));
+});
+
+test('CreatorStudio getAdminOverview aggregates developers, Study A participants, hands-free rating %, and CSV exports', async () => {
+    const ls = makeLS();
+    ls.setItem('fitarcade.localAccounts', JSON.stringify({
+        dev_p03: { playerId: 'FA-P03', username: 'dev_p03', nickname: 'Priya', participantId: 'P03', createdAt: '2026-12-22T00:00:00Z' }
+    }));
+    const { get } = loadScripts(['js/games-registry.js', 'js/creator-studio.js'], { localStorage: ls });
+    const CS = get('CreatorStudio');
+
+    const sub = await CS.submitGame({
+        authorUsername: 'dev_p03',
+        authorName: 'Priya',
+        title: 'Study A Dash',
+        codeHtml: CS.generateThematicStarter({ title: 'Study A Dash' })
+    }, ls);
+    await CS.reviewGame(sub.game.gameId, 'approved', 'Great!', '', ls);
+    await CS.recordPlay(`community:${sub.game.gameId}`, ls);
+    await CS.rateGame(`community:${sub.game.gameId}`, 5, '', { nickname: 'Tester', inputMethod: 'clap' }, ls);
+    await CS.rateGame('games/rooftop-runner.html', 4, '', { nickname: 'Tester', inputMethod: 'gesture' }, ls);
+
+    const ov = await CS.getAdminOverview('', ls);
+    assert.equal(ov.summary.developers, 1);
+    assert.equal(ov.summary.studyAParticipants, 1);
+    assert.equal(ov.summary.totalRatings, 2);
+    assert.equal(ov.summary.overallAvgRating, 4.5);
+    assert.equal(ov.summary.handsFreeRatingPct, 100);
+    assert.equal(ov.people[0].participantId, 'P03');
+    assert.ok(ov.people[0].roles.includes('developer') && ov.people[0].roles.includes('study_a'));
+
+    const pCsv = CS.adminPeopleToCSV(ov.people);
+    const gCsv = CS.adminGamesToCSV(ov.games);
+    assert.ok(pCsv.includes('dev_p03') && pCsv.includes('P03'));
+    assert.ok(gCsv.includes('Study A Dash') && gCsv.includes('ROOFTOP RUNNER'));
 });

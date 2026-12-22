@@ -5,6 +5,10 @@
  */
 (function (root) {
     let _activeTab = 'kit';
+    let _adminSub = 'queue';
+    let _peopleFilter = 'all';
+    let _lastAdminOverview = null;
+    let _clapActive = false;
     let _selectedBackdrop = 'assets/sprites/rooftop/city_mid.png';
     let _selectedAccent = '#00e5ff';
     let _editingGameId = '';
@@ -110,7 +114,7 @@
         if (tab === 'kit') renderSpriteKit();
         if (tab === 'upload') renderUploadTab();
         if (tab === 'submissions') renderMySubmissions();
-        if (tab === 'admin') renderAdminQueue();
+        if (tab === 'admin') renderAdminDashboard();
     }
 
     // ---- TAB 1: Official 16-Bit Sprite & Theme Kit ----
@@ -449,21 +453,54 @@
         else if (typeof launchMVP === 'function') launchMVP(`community:${gameId}`);
     }
 
-    // ---- TAB 4: Maintainer Review Queue ----
-    async function renderAdminQueue() {
+    // ---- TAB 4: Admin Dashboard (Review Queue + People & Study A + Overall & Per-Game Performance) ----
+    function switchAdminSub(sub) {
+        _adminSub = sub || 'queue';
+        document.querySelectorAll('[data-admin-sub]').forEach((b) => {
+            b.classList.toggle('active', b.dataset.adminSub === _adminSub);
+        });
+        document.querySelectorAll('.cs-admin-sub').forEach((p) => {
+            p.classList.toggle('active', p.id === `cs-admin-sub-${_adminSub}`);
+        });
+        if (_lastAdminOverview) {
+            if (_adminSub === 'people') _renderAdminPeople(_lastAdminOverview.people);
+            if (_adminSub === 'perf') _renderAdminPerf(_lastAdminOverview);
+        }
+    }
+
+    function setPeopleFilter(role) {
+        _peopleFilter = role || 'all';
+        document.querySelectorAll('[data-people-filter]').forEach((b) => {
+            b.classList.toggle('active', b.dataset.peopleFilter === _peopleFilter);
+        });
+        if (_lastAdminOverview) _renderAdminPeople(_lastAdminOverview.people);
+    }
+
+    async function renderAdminDashboard() {
+        const token = document.getElementById('cs-admin-token')?.value || '';
+        const listHost = document.getElementById('cs-admin-list');
+        if (listHost) listHost.innerHTML = '<div class="cs-empty-note">Loading admin data...</div>';
+        try {
+            const ov = await CreatorStudio.getAdminOverview(token);
+            _lastAdminOverview = ov;
+            _renderAdminReviewList(ov.communityGames || []);
+            _renderAdminPeople(ov.people || []);
+            _renderAdminPerf(ov);
+        } catch (err) {
+            const msg = `<div class="cs-empty-note" style="color:var(--accent-crimson)">${_esc((err && err.message) || 'Enter valid Admin Token to unlock cloud analytics.')}</div>`;
+            if (listHost) listHost.innerHTML = msg;
+            const pt = document.getElementById('cs-admin-people-table');
+            if (pt) pt.innerHTML = msg;
+            const gt = document.getElementById('cs-admin-games-table');
+            if (gt) gt.innerHTML = msg;
+        }
+    }
+
+    function _renderAdminReviewList(list) {
         const host = document.getElementById('cs-admin-list');
         if (!host) return;
-        const token = document.getElementById('cs-admin-token')?.value || '';
-        host.innerHTML = '<div class="cs-empty-note">Loading review queue...</div>';
-        let list = [];
-        try {
-            list = await CreatorStudio.getAdminQueue(token);
-        } catch (err) {
-            host.innerHTML = `<div class="cs-empty-note" style="color:var(--accent-crimson)">${_esc(err.message || 'Enter valid Maintainer Admin Token to unlock cloud queue.')}</div>`;
-            return;
-        }
         if (!list.length) {
-            host.innerHTML = '<div class="cs-empty-note">No community submissions in the queue yet.</div>';
+            host.innerHTML = '<div class="cs-empty-note">No community submissions in the review queue yet.</div>';
             return;
         }
         window.__csAdminGames = list;
@@ -495,6 +532,116 @@
         }).join('');
     }
 
+    function _renderAdminPeople(people) {
+        const host = document.getElementById('cs-admin-people-table');
+        if (!host) return;
+        const rows = (people || []).filter((p) => {
+            if (_peopleFilter === 'developer') return (p.roles || []).includes('developer');
+            if (_peopleFilter === 'study_a') return (p.roles || []).includes('study_a');
+            return true;
+        });
+        if (!rows.length) {
+            host.innerHTML = '<div class="cs-empty-note">No matching developers or Study A participants recorded yet.</div>';
+            return;
+        }
+        host.innerHTML = `
+            <table class="cs-data-table">
+                <thead>
+                    <tr>
+                        <th>Individual</th>
+                        <th>Study ID</th>
+                        <th>Role</th>
+                        <th>Sessions</th>
+                        <th>Reps / Kcal</th>
+                        <th>Avg / Peak HR</th>
+                        <th>LVL / XP</th>
+                        <th>Games (Appr/Sub)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${rows.map((p) => {
+                        const badges = (p.roles || []).map((r) => `<span class="cs-role-pill ${r}">${r === 'study_a' ? 'STUDY A' : r.toUpperCase()}</span>`).join(' ');
+                        const hr = p.avgHR > 0 ? `${p.avgHR} / ${p.peakHR || p.avgHR}` : '--';
+                        return `
+                            <tr>
+                                <td><strong>${_esc(p.nickname)}</strong><br><small>@${_esc(p.username || p.playerId)}</small></td>
+                                <td><code>${_esc(p.participantId || '—')}</code></td>
+                                <td>${badges}</td>
+                                <td>${p.sessions || 0}</td>
+                                <td>${p.reps || 0} / ${p.kcal || 0}</td>
+                                <td>${hr}</td>
+                                <td>L${p.level || 1} (${p.xp || 0})</td>
+                                <td>${p.gamesApproved || 0} / ${p.gamesSubmitted || 0}</td>
+                            </tr>
+                        `;
+                    }).join('')}
+                </tbody>
+            </table>
+        `;
+    }
+
+    function _renderAdminPerf(ov) {
+        const s = (ov && ov.summary) || {};
+        const kpiHost = document.getElementById('cs-admin-kpis');
+        if (kpiHost) {
+            kpiHost.innerHTML = `
+                <div class="cs-kpi-card"><span>TOTAL USERS</span><strong>${s.totalUsers || 0}</strong></div>
+                <div class="cs-kpi-card"><span>DEVELOPERS</span><strong>${s.developers || 0}</strong></div>
+                <div class="cs-kpi-card"><span>STUDY A COHORT</span><strong>${s.studyAParticipants || 0}</strong></div>
+                <div class="cs-kpi-card"><span>SESSIONS / REPS</span><strong>${s.totalSessions || 0} / ${s.totalReps || 0}</strong></div>
+                <div class="cs-kpi-card"><span>OVERALL AVG ★</span><strong>${s.totalRatings > 0 ? s.overallAvgRating.toFixed(1) + '★' : '--'}</strong></div>
+                <div class="cs-kpi-card"><span>HANDS-FREE RATED</span><strong>${s.totalRatings > 0 ? s.handsFreeRatingPct + '%' : '--'}</strong></div>
+            `;
+        }
+        const gHost = document.getElementById('cs-admin-games-table');
+        if (!gHost) return;
+        const games = (ov && ov.games) || [];
+        if (!games.length) {
+            gHost.innerHTML = '<div class="cs-empty-note">No game telemetry recorded yet.</div>';
+            return;
+        }
+        gHost.innerHTML = `
+            <table class="cs-data-table">
+                <thead>
+                    <tr>
+                        <th>Game</th>
+                        <th>Creator</th>
+                        <th>Plays</th>
+                        <th>Avg Rating</th>
+                        <th>Ratings</th>
+                        <th>Hands-Free</th>
+                        <th>Top Score</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${games.map((g) => `
+                        <tr>
+                            <td><strong>${_esc(g.title)}</strong>${g.community ? ' <span class="cs-role-pill developer">COMM</span>' : ''}</td>
+                            <td>${_esc(g.author)}</td>
+                            <td>${g.plays || 0}</td>
+                            <td>${g.ratingCount > 0 ? '★ ' + Number(g.avgRating).toFixed(1) : '—'}</td>
+                            <td>${g.ratingCount || 0}</td>
+                            <td>${g.handsFreeRatings || 0}</td>
+                            <td>${g.topScore ? Number(g.topScore).toLocaleString() : '—'}</td>
+                        </tr>
+                    `).join('')}
+                </tbody>
+            </table>
+        `;
+    }
+
+    function exportPeopleCSV() {
+        if (!_lastAdminOverview) return;
+        _downloadFile(`fitarcade-people-studyA-${Date.now()}.csv`, CreatorStudio.adminPeopleToCSV(_lastAdminOverview.people), 'text/csv;charset=utf-8');
+    }
+
+    function exportGamesCSV() {
+        if (!_lastAdminOverview) return;
+        _downloadFile(`fitarcade-games-performance-${Date.now()}.csv`, CreatorStudio.adminGamesToCSV(_lastAdminOverview.games), 'text/csv;charset=utf-8');
+    }
+
+    async function renderAdminQueue() { return renderAdminDashboard(); }
+
     function adminPreview(idx) {
         const g = window.__csAdminGames && window.__csAdminGames[idx];
         if (!g) return;
@@ -515,7 +662,7 @@
             return;
         }
         await refreshCommunityCatalog();
-        await renderAdminQueue();
+        await renderAdminDashboard();
         if (typeof Engagement !== 'undefined') {
             Engagement.showToast(
                 status === 'approved' ? 'COMMUNITY GAME APPROVED & LIVE!' : 'REVIEW STATUS UPDATED',
@@ -535,12 +682,20 @@
         }
     }
 
-    // ---- Post-Game 1-5 Star Experience Rating Widget (Summary Screen) ----
+    // ---- Post-Game Hands-Free (Clap / Gesture) & Click 1-5 Star Rating Widget ----
+    function stopHandsFreeRating() {
+        _clapActive = false;
+        if (typeof HandsFreeFeedback !== 'undefined') HandsFreeFeedback.stop();
+        const btn = document.getElementById('btn-enable-clap-rating');
+        if (btn) { btn.innerText = '👏 CLAP 1–5× TO RATE'; btn.classList.remove('active-mic'); }
+    }
+
     function setupSummaryRating(gameKey, gameTitle) {
+        stopHandsFreeRating();
         const box = document.getElementById('summary-rating-box');
         if (!box) return;
         _ratingTargetGame = gameKey || '';
-        _selectedRatingStars = 0;
+        _selectedRatingStars = 3;
         if (!gameKey) { box.style.display = 'none'; return; }
         box.style.display = 'block';
         const heading = document.getElementById('summary-rating-title');
@@ -549,7 +704,49 @@
         if (status) status.innerText = '';
         const inp = document.getElementById('summary-rating-comment');
         if (inp) inp.value = '';
-        selectRatingStar(0);
+        selectRatingStar(3);
+
+        // Immediately listen for zero-touch Body Gestures via MotionBus
+        if (typeof HandsFreeFeedback !== 'undefined') {
+            HandsFreeFeedback.startGestureMode({
+                onSelect: (stars, method) => {
+                    selectRatingStar(stars);
+                    const st = document.getElementById('summary-rating-status');
+                    if (st) st.innerText = `${method === 'clap' ? '👏' : '🙌'} ${stars}★ selected — ${method === 'clap' ? 'pause 2s to auto-submit!' : 'Raise Arms / Jump to confirm!'}`;
+                },
+                onConfirm: (stars, method) => {
+                    selectRatingStar(stars);
+                    submitSummaryRating(method);
+                }
+            });
+        }
+    }
+
+    async function toggleClapRating() {
+        const btn = document.getElementById('btn-enable-clap-rating');
+        const st = document.getElementById('summary-rating-status');
+        if (_clapActive) {
+            stopHandsFreeRating();
+            return;
+        }
+        if (typeof HandsFreeFeedback === 'undefined') return;
+        const r = await HandsFreeFeedback.enableClapListening({
+            onSelect: (stars) => {
+                selectRatingStar(stars);
+                if (st) st.innerText = `👏 Heard ${stars} clap${stars === 1 ? '' : 's'} (${stars}★) — pause 2.2s to auto-submit!`;
+            },
+            onConfirm: (stars) => {
+                selectRatingStar(stars);
+                submitSummaryRating('clap');
+            }
+        });
+        if (r.ok) {
+            _clapActive = true;
+            if (btn) { btn.innerText = '🎙️ LISTENING (CLAP 1–5×)'; btn.classList.add('active-mic'); }
+            if (st) st.innerText = '👏 Microphone live — clap 1 to 5 times, then pause 2 seconds to auto-submit!';
+        } else {
+            if (st) st.innerText = `Mic unavailable (${r.error}) — use Body Gestures or click stars.`;
+        }
     }
 
     function selectRatingStar(n) {
@@ -560,21 +757,26 @@
         });
     }
 
-    async function submitSummaryRating() {
+    async function submitSummaryRating(inputMethod) {
+        const method = inputMethod || 'click';
         const status = document.getElementById('summary-rating-status');
         if (!_ratingTargetGame || _selectedRatingStars < 1) {
             if (status) status.innerText = 'Select 1 to 5 stars first.';
             return;
         }
+        stopHandsFreeRating();
         const comment = document.getElementById('summary-rating-comment')?.value || '';
         const sess = (typeof AuthProfile !== 'undefined') ? AuthProfile.getSession() : null;
         const res = await CreatorStudio.rateGame(_ratingTargetGame, _selectedRatingStars, comment, {
             playerId: sess ? sess.playerId : '',
             nickname: sess ? sess.nickname : 'PLAYER',
-            playMode: window.KEYBOARD_MODE ? 'keyboard' : 'exergame'
+            playMode: window.KEYBOARD_MODE ? 'keyboard' : 'exergame',
+            inputMethod: method
         });
         if (res.ok) {
-            if (status) status.innerText = `Thanks! Rated ${_selectedRatingStars}★ (Avg ${res.stats.avgRating.toFixed(1)}★ from ${res.stats.ratingCount} rating${res.stats.ratingCount === 1 ? '' : 's'}).`;
+            if (typeof audio !== 'undefined' && typeof audio.playSuccess === 'function') audio.playSuccess();
+            const via = method === 'clap' ? ' via Claps 👏' : (method === 'gesture' ? ' via Body Gesture 🙌' : '');
+            if (status) status.innerText = `Submitted ${_selectedRatingStars}★${via}! (Avg ${res.stats.avgRating.toFixed(1)}★ from ${res.stats.ratingCount} rating${res.stats.ratingCount === 1 ? '' : 's'})`;
             await refreshCommunityCatalog();
         }
     }
@@ -583,6 +785,8 @@
         open,
         close,
         switchTab,
+        switchAdminSub,
+        setPeopleFilter,
         refreshCommunityCatalog,
         getApprovedCommunityGame,
         getCardStats,
@@ -597,11 +801,16 @@
         submitFromEditor,
         editSubmission,
         playApproved,
+        renderAdminDashboard,
         renderAdminQueue,
         adminPreview,
         adminDecide,
         exportForGit,
+        exportPeopleCSV,
+        exportGamesCSV,
         setupSummaryRating,
+        stopHandsFreeRating,
+        toggleClapRating,
         selectRatingStar,
         submitSummaryRating
     };

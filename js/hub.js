@@ -471,6 +471,9 @@ window.addEventListener('keydown', (e) => {
 });
 
 function launchMVP(filename, opts) {
+    if (typeof CreatorStudioUI !== 'undefined' && typeof CreatorStudioUI.stopHandsFreeRating === 'function') {
+        CreatorStudioUI.stopHandsFreeRating();
+    }
     // Gentle one-time nudge: an uncalibrated single-game launch offers calibration first (skipped in Keyboard Mode).
     if (!window.KEYBOARD_MODE && typeof poseDetector !== 'undefined' && !(poseDetector.baselines && poseDetector.baselines.calibrated)
         && !window.__calibNudged && typeof app !== 'undefined') {

@@ -527,12 +527,14 @@ ${mapLines}
         saveLocalStats(stats, ls);
 
         const ratings = loadLocalRatings(ls);
+        const inputMethod = (meta && meta.inputMethod) || 'click';
         ratings.unshift({
             timestamp: new Date().toISOString(),
             gameId: gameKey,
             stars: s,
             comment: String(comment || '').trim().slice(0, 240),
-            nickname: (meta && meta.nickname) || 'PLAYER'
+            nickname: (meta && meta.nickname) || 'PLAYER',
+            inputMethod
         });
         saveLocalRatings(ratings.slice(0, 200), ls);
 
@@ -555,11 +557,12 @@ ${mapLines}
                     comment: String(comment || '').trim().slice(0, 240),
                     playerId: (meta && meta.playerId) || '',
                     nickname: (meta && meta.nickname) || 'PLAYER',
-                    playMode: (meta && meta.playMode) || 'exergame'
+                    playMode: (meta && meta.playMode) || 'exergame',
+                    inputMethod
                 }, ls);
             } catch (_) {}
         }
-        return { ok: true, stats: stats[gameKey] };
+        return { ok: true, stats: stats[gameKey], inputMethod };
     }
 
     async function getAllStats(storage) {
@@ -583,6 +586,173 @@ ${mapLines}
             } catch (_) {}
         }
         return merged;
+    }
+
+    async function getAdminOverview(adminToken, storage) {
+        const ls = _ls(storage);
+        if (_sheetsConfigured(ls)) {
+            const d = await _sheetsGet({ action: 'admin_overview', adminToken: String(adminToken || '') }, ls);
+            if (d && d.overview) return d.overview;
+        }
+
+        // Local-device overview aggregation (Developers, Study A participants, Players & Per-Game stats)
+        const cGames = loadLocalGames(ls);
+        const stats = loadLocalStats(ls);
+        const ratings = loadLocalRatings(ls);
+        let localAccounts = {};
+        try { localAccounts = JSON.parse((ls && ls.getItem('fitarcade.localAccounts')) || '{}') || {}; } catch (_) {}
+        let history = [];
+        try { history = (typeof Store !== 'undefined' && Store.getHistory) ? Store.getHistory() : JSON.parse((ls && ls.getItem('fitarcade.history')) || '[]'); } catch (_) {}
+        let bestScores = {};
+        try { bestScores = (typeof Store !== 'undefined' && Store.getBestScores) ? Store.getBestScores() : JSON.parse((ls && ls.getItem('fitarcade.bestScores')) || '{}'); } catch (_) {}
+        let progress = {};
+        try { progress = (typeof Store !== 'undefined' && Store.getProgress) ? Store.getProgress() : JSON.parse((ls && ls.getItem('fitarcade.progress')) || '{}'); } catch (_) {}
+
+        const devSubs = {};
+        for (const g of cGames) {
+            const u = g.authorUsername || '';
+            if (!devSubs[u]) devSubs[u] = { submitted: 0, approved: 0, plays: 0 };
+            devSubs[u].submitted += 1;
+            if (g.status === 'approved') devSubs[u].approved += 1;
+            devSubs[u].plays += g.plays || 0;
+        }
+
+        const hrRows = (history || []).filter((h) => Number(h.avgHR) > 0);
+        const localAvgHR = hrRows.length ? Math.round(hrRows.reduce((a, h) => a + Number(h.avgHR), 0) / hrRows.length) : 0;
+        const localPeakHR = (history || []).reduce((m, h) => Math.max(m, Number(h.peakHR) || 0), 0);
+        const localReps = (history || []).reduce((a, h) => a + (Number(h.reps) || 0), 0);
+        const localKcal = Math.round((history || []).reduce((a, h) => a + (Number(h.kcal) || 0), 0));
+
+        const peopleMap = {};
+        for (const acc of Object.values(localAccounts)) {
+            const u = acc.username || '';
+            const ds = devSubs[u] || { submitted: 0, approved: 0, plays: 0 };
+            const roles = [];
+            if (ds.submitted > 0) roles.push('developer');
+            if (acc.participantId) roles.push('study_a');
+            if (!roles.length) roles.push('player');
+            peopleMap[u] = {
+                playerId: acc.playerId || u,
+                username: u,
+                nickname: acc.nickname || u,
+                participantId: acc.participantId || '',
+                roles,
+                xp: Number(progress.xp) || 0,
+                level: Number(progress.level) || 1,
+                streak: Number(progress.streak) || 0,
+                sessions: (history || []).length,
+                reps: localReps,
+                kcal: localKcal,
+                avgHR: localAvgHR,
+                peakHR: localPeakHR,
+                gamesSubmitted: ds.submitted,
+                gamesApproved: ds.approved,
+                developerPlays: ds.plays,
+                updatedAt: acc.createdAt || ''
+            };
+        }
+        // Include any developer who submitted without a localAccounts entry
+        for (const [u, ds] of Object.entries(devSubs)) {
+            if (!u || peopleMap[u]) continue;
+            peopleMap[u] = {
+                playerId: u, username: u, nickname: u, participantId: '',
+                roles: ['developer'], xp: 0, level: 1, streak: 0,
+                sessions: 0, reps: 0, kcal: 0, avgHR: 0, peakHR: 0,
+                gamesSubmitted: ds.submitted, gamesApproved: ds.approved, developerPlays: ds.plays, updatedAt: ''
+            };
+        }
+        const people = Object.values(peopleMap);
+
+        // Per-game table (official GamesRegistry + community games)
+        const gameMap = {};
+        const regGames = (typeof GamesRegistry !== 'undefined' && Array.isArray(GamesRegistry.GAMES)) ? GamesRegistry.GAMES : [];
+        for (const rg of regGames) {
+            const st = stats[rg.file] || { plays: 0, ratingCount: 0, avgRating: 0 };
+            gameMap[rg.file] = {
+                gameId: rg.file,
+                title: rg.title,
+                author: rg.author ? rg.author.name : 'FIT-ARCADE Official',
+                community: !!rg.community,
+                status: 'official',
+                plays: st.plays || 0,
+                ratingCount: st.ratingCount || 0,
+                avgRating: st.avgRating || 0,
+                handsFreeRatings: 0,
+                topScore: Number(bestScores[rg.file]) || 0
+            };
+        }
+        for (const cg of cGames) {
+            const key = `community:${cg.gameId}`;
+            const st = stats[key] || stats[cg.gameId] || {};
+            gameMap[key] = {
+                gameId: cg.gameId,
+                title: cg.title,
+                author: `@${cg.authorUsername}`,
+                community: true,
+                status: cg.status,
+                plays: Math.max(cg.plays || 0, st.plays || 0),
+                ratingCount: Math.max(cg.ratingCount || 0, st.ratingCount || 0),
+                avgRating: (cg.ratingCount || 0) >= (st.ratingCount || 0) ? (cg.avgRating || 0) : (st.avgRating || 0),
+                handsFreeRatings: 0,
+                topScore: Number(bestScores[key]) || 0
+            };
+        }
+
+        let totalRatings = 0;
+        let totalStars = 0;
+        let totalHandsFree = 0;
+        for (const r of ratings) {
+            const st = Number(r.stars) || 0;
+            if (st < 1) continue;
+            totalRatings++;
+            totalStars += st;
+            const hf = (r.inputMethod === 'clap' || r.inputMethod === 'gesture');
+            if (hf) totalHandsFree++;
+            const target = gameMap[r.gameId] || gameMap[`community:${r.gameId}`];
+            if (target && hf) target.handsFreeRatings += 1;
+        }
+
+        const games = Object.values(gameMap);
+        return {
+            summary: {
+                totalUsers: people.length,
+                developers: people.filter((p) => p.roles.includes('developer')).length,
+                studyAParticipants: people.filter((p) => p.roles.includes('study_a')).length,
+                totalSessions: (history || []).length,
+                totalReps: localReps,
+                totalRatings,
+                overallAvgRating: totalRatings > 0 ? Math.round((totalStars / totalRatings) * 10) / 10 : 0,
+                handsFreeRatingPct: totalRatings > 0 ? Math.round((totalHandsFree / totalRatings) * 100) : 0
+            },
+            people,
+            games,
+            communityGames: cGames
+        };
+    }
+
+    function adminPeopleToCSV(people) {
+        const cols = ['username', 'nickname', 'participantId', 'roles', 'sessions', 'reps', 'kcal', 'avgHR', 'peakHR', 'level', 'xp', 'streak', 'gamesSubmitted', 'gamesApproved', 'developerPlays'];
+        const rows = [cols.join(',')];
+        for (const p of (people || [])) {
+            rows.push(cols.map((c) => {
+                const raw = c === 'roles' ? (p.roles || []).join(';') : (p[c] != null ? p[c] : '');
+                const s = String(raw).replace(/"/g, '""');
+                return s.includes(',') ? `"${s}"` : s;
+            }).join(','));
+        }
+        return rows.join('\n');
+    }
+
+    function adminGamesToCSV(games) {
+        const cols = ['gameId', 'title', 'author', 'community', 'status', 'plays', 'avgRating', 'ratingCount', 'handsFreeRatings', 'topScore'];
+        const rows = [cols.join(',')];
+        for (const g of (games || [])) {
+            rows.push(cols.map((c) => {
+                const s = String(g[c] != null ? g[c] : '').replace(/"/g, '""');
+                return s.includes(',') ? `"${s}"` : s;
+            }).join(','));
+        }
+        return rows.join('\n');
     }
 
     function buildRegistrySnippet(g) {
@@ -616,6 +786,9 @@ ${mapLines}
         getApprovedGames,
         getMySubmissions,
         getAdminQueue,
+        getAdminOverview,
+        adminPeopleToCSV,
+        adminGamesToCSV,
         recordPlay,
         rateGame,
         getAllStats,

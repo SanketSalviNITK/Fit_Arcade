@@ -801,9 +801,13 @@
                     </div>
                 </div>
 
-                <!-- 1-5 Star Experience Rating Widget (Feeds Official & Community Developer Analytics) -->
+                <!-- 1-5 Star Experience Rating Widget (Hands-Free Claps / Gestures + Click) -->
                 <div id="summary-rating-box" class="summary-rating-box" style="display:none;">
                     <div id="summary-rating-title" class="summary-rating-title">RATE YOUR EXPERIENCE</div>
+                    <div class="summary-handsfree-bar">
+                        <span id="summary-hf-hint" class="summary-hf-hint">🙌 Body Gestures Active: Lean/Punch L/R = ±★ · Raise Arms/Jump = Submit</span>
+                        <button type="button" id="btn-enable-clap-rating" class="btn-ghost compact-btn accent-cyan" onclick="CreatorStudioUI.toggleClapRating()">👏 CLAP 1–5× TO RATE</button>
+                    </div>
                     <div id="summary-rating-stars" class="summary-rating-stars" role="group" aria-label="Star rating">
                         <button type="button" class="star-btn" data-star="1" onclick="CreatorStudioUI.selectRatingStar(1)" aria-label="1 star">★</button>
                         <button type="button" class="star-btn" data-star="2" onclick="CreatorStudioUI.selectRatingStar(2)" aria-label="2 stars">★</button>
@@ -812,8 +816,8 @@
                         <button type="button" class="star-btn" data-star="5" onclick="CreatorStudioUI.selectRatingStar(5)" aria-label="5 stars">★</button>
                     </div>
                     <div class="summary-rating-row">
-                        <input type="text" id="summary-rating-comment" class="neon-number" maxlength="200" placeholder="Optional quick feedback for the developer..." />
-                        <button type="button" class="btn-arcade yellow compact" onclick="CreatorStudioUI.submitSummaryRating()">SUBMIT RATING</button>
+                        <input type="text" id="summary-rating-comment" class="neon-number" maxlength="200" placeholder="Optional quick feedback (or just clap / gesture — zero laptop touch!)" />
+                        <button type="button" class="btn-arcade yellow compact" onclick="CreatorStudioUI.submitSummaryRating('click')">SUBMIT RATING</button>
                     </div>
                     <div id="summary-rating-status" class="summary-rating-status"></div>
                 </div>
@@ -1225,7 +1229,7 @@
                 <button type="button" class="cs-tab-btn active" data-cs-tab="kit" onclick="CreatorStudioUI.switchTab('kit')">1. SPRITE &amp; THEME KIT</button>
                 <button type="button" class="cs-tab-btn" data-cs-tab="upload" onclick="CreatorStudioUI.switchTab('upload')">2. UPLOAD &amp; MOTION MAP</button>
                 <button type="button" class="cs-tab-btn" data-cs-tab="submissions" onclick="CreatorStudioUI.switchTab('submissions')">3. MY SUBMISSIONS &amp; STATS</button>
-                <button type="button" class="cs-tab-btn" data-cs-tab="admin" onclick="CreatorStudioUI.switchTab('admin')">4. MAINTAINER REVIEW</button>
+                <button type="button" class="cs-tab-btn" data-cs-tab="admin" onclick="CreatorStudioUI.switchTab('admin')">4. ADMIN &amp; STUDY A</button>
             </div>
 
             <!-- TAB 1: Official 16-Bit Sprite & Theme Kit -->
@@ -1299,17 +1303,49 @@
                 <div id="cs-my-submissions-list" class="cs-sub-list"></div>
             </div>
 
-            <!-- TAB 4: Maintainer Review Queue -->
+            <!-- TAB 4: Maintainer Review, Developers & Study A Roster, Overall & Per-Game Performance -->
             <div id="cs-pane-admin" class="cs-pane">
                 <div class="cs-admin-bar">
                     <input type="password" id="cs-admin-token" class="neon-number" placeholder="Admin Token (Google Sheets mode)" />
-                    <button type="button" class="btn-arcade yellow compact" onclick="CreatorStudioUI.renderAdminQueue()">LOAD REVIEW QUEUE</button>
+                    <button type="button" class="btn-arcade yellow compact" onclick="CreatorStudioUI.renderAdminDashboard()">REFRESH ADMIN DATA</button>
+                    <div class="arcade-filter-bar" role="tablist" aria-label="Admin sub-views">
+                        <button type="button" class="arcade-filter-btn active" data-admin-sub="queue" onclick="CreatorStudioUI.switchAdminSub('queue')">REVIEW QUEUE</button>
+                        <button type="button" class="arcade-filter-btn" data-admin-sub="people" onclick="CreatorStudioUI.switchAdminSub('people')">PEOPLE &amp; STUDY A</button>
+                        <button type="button" class="arcade-filter-btn" data-admin-sub="perf" onclick="CreatorStudioUI.switchAdminSub('perf')">OVERALL &amp; GAMES</button>
+                    </div>
                 </div>
-                <div id="cs-admin-preview-wrap" class="cs-preview-wrap" style="display:none;">
-                    <div class="cs-preview-label">MAINTAINER SANDBOX TEST-PLAY</div>
-                    <iframe id="cs-admin-sandbox" class="cs-sandbox-iframe" sandbox="allow-scripts" title="Admin Sandbox Preview"></iframe>
+
+                <!-- Sub-view A: Review Queue -->
+                <div id="cs-admin-sub-queue" class="cs-admin-sub active">
+                    <div id="cs-admin-preview-wrap" class="cs-preview-wrap" style="display:none;">
+                        <div class="cs-preview-label">MAINTAINER SANDBOX TEST-PLAY</div>
+                        <iframe id="cs-admin-sandbox" class="cs-sandbox-iframe" sandbox="allow-scripts" title="Admin Sandbox Preview"></iframe>
+                    </div>
+                    <div id="cs-admin-list" class="cs-sub-list"></div>
                 </div>
-                <div id="cs-admin-list" class="cs-sub-list"></div>
+
+                <!-- Sub-view B: Developers, Study A Participants & Individual Performance -->
+                <div id="cs-admin-sub-people" class="cs-admin-sub">
+                    <div class="cs-admin-subbar">
+                        <div class="arcade-filter-bar" role="group" aria-label="Filter people">
+                            <button type="button" class="arcade-filter-btn active" data-people-filter="all" onclick="CreatorStudioUI.setPeopleFilter('all')">ALL</button>
+                            <button type="button" class="arcade-filter-btn" data-people-filter="developer" onclick="CreatorStudioUI.setPeopleFilter('developer')">DEVELOPERS</button>
+                            <button type="button" class="arcade-filter-btn" data-people-filter="study_a" onclick="CreatorStudioUI.setPeopleFilter('study_a')">STUDY A</button>
+                        </div>
+                        <button type="button" class="btn-ghost compact-btn accent-emerald" onclick="CreatorStudioUI.exportPeopleCSV()">EXPORT PEOPLE CSV</button>
+                    </div>
+                    <div id="cs-admin-people-table" class="cs-table-wrap"></div>
+                </div>
+
+                <!-- Sub-view C: Overall Platform & Per-Game Performance -->
+                <div id="cs-admin-sub-perf" class="cs-admin-sub">
+                    <div id="cs-admin-kpis" class="cs-kpi-grid"></div>
+                    <div class="cs-admin-subbar">
+                        <h4 class="cs-subhead" style="margin:0">PER-GAME PERFORMANCE &amp; EXPERIENCE RATINGS</h4>
+                        <button type="button" class="btn-ghost compact-btn accent-emerald" onclick="CreatorStudioUI.exportGamesCSV()">EXPORT GAMES CSV</button>
+                    </div>
+                    <div id="cs-admin-games-table" class="cs-table-wrap"></div>
+                </div>
             </div>
         </div>
     </div>
@@ -1336,6 +1372,7 @@
     <script src="js/game-audio.js"></script>
     <script src="js/data-logger.js"></script>
     <script src="js/study-logger.js"></script>
+    <script src="js/handsfree-feedback.js"></script>
     <script src="js/creator-studio.js"></script>
     <script src="js/creator-studio-ui.js"></script>
     <script src="js/app.js"></script>

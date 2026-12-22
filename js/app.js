@@ -246,6 +246,9 @@ class AppController {
             if (screen) screen.classList.remove('active');
         });
 
+        if (screenId !== 'summary' && typeof CreatorStudioUI !== 'undefined' && typeof CreatorStudioUI.stopHandsFreeRating === 'function') {
+            CreatorStudioUI.stopHandsFreeRating();
+        }
         const target = this.screens[screenId];
         if (target) {
             target.classList.add('active');

@@ -12,11 +12,11 @@
 
     const AVATARS = [
         { id: 'nova_arcane', label: 'Arcane Nova',   img: 'assets/story/cinematic/portrait_nova_arcane.jpg' },
-        { id: 'vex9_core',   label: 'VEX-9 Core',    img: 'assets/story/cinematic/portrait_vex9_arcane.jpg' },
-        { id: 'nova_flap',   label: 'Sky Pilot',     img: 'assets/coach/moves/arm_flap.gif' },
-        { id: 'nova_punch',  label: 'Cyber Brawler', img: 'assets/coach/moves/uppercut.gif' },
-        { id: 'nova_shield', label: 'Aegis Guard',   img: 'assets/coach/moves/guard.gif' },
-        { id: 'nova_zen',    label: 'Zen Master',    img: 'assets/coach/moves/aum_breath.gif' }
+        { id: 'nova_flap',   label: 'Sky Pilot',     img: 'assets/avatars/nova_sky_pilot.jpg' },
+        { id: 'nova_punch',  label: 'Cyber Brawler', img: 'assets/avatars/nova_cyber_brawler.jpg' },
+        { id: 'nova_shield', label: 'Aegis Guard',   img: 'assets/avatars/nova_aegis_guard.jpg' },
+        { id: 'nova_zen',    label: 'Zen Master',    img: 'assets/avatars/nova_zen_master.jpg' },
+        { id: 'vex9_core',   label: 'VEX-9 Core',    img: 'assets/story/cinematic/portrait_vex9_arcane.jpg' }
     ];
 
     const GOALS = [

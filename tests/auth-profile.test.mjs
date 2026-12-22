@@ -162,3 +162,12 @@ test('Google Sheets Sign Up and PBKDF2 Log In sync remote profile, Story stars, 
     const gas = fs.readFileSync('tools/google-apps-script/Code.gs', 'utf8');
     assert.ok(gas.includes('function _signupPlayer') && gas.includes('function _getLoginSalt') && gas.includes("'passSalt'"));
 });
+
+test('all AuthProfile AVATARS point to existing portrait images on disk', () => {
+    const { AuthProfile } = loadAuth();
+    assert.ok(AuthProfile.AVATARS.length >= 6);
+    for (const av of AuthProfile.AVATARS) {
+        assert.ok(fs.existsSync(av.img), `Missing avatar image: ${av.img}`);
+        assert.match(av.img, /\.jpg$/i, `Avatar ${av.id} should be a crisp portrait JPEG`);
+    }
+});

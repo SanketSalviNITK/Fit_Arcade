@@ -225,7 +225,7 @@ class MotionBus {
      */
     debugFire(eventName, holdMs = 0) {
         this._emit(eventName, {});
-        if (this.repEvents.has(eventName)) {
+        if (this.repEvents.has(eventName) && this.isMoveActive(eventName)) {
             this.reps++;
             this._emit('rep', { event: eventName, reps: this.reps });
             this._emit('reps', this.reps);

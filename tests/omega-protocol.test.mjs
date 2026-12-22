@@ -131,6 +131,44 @@ describe('OmegaProtocol — 21-Day Habit Engine', () => {
         assert.equal(check3.shielded, false);
     });
 
+    it('does not spend a Cryo-Shield on a gap >= 3 days, caps shields at 3, and grants +1 shield on Day 21', () => {
+        const ls = makeMemStorage();
+        OmegaProtocol.completeProtocolDay(1, ls, '2026-04-01');
+        assert.equal(OmegaProtocol.loadState(ls).cryoShields, 1);
+
+        // Gap = 3 days (April 1 -> April 4): streak resets naturally, Cryo-Shield is NOT spent and date is NOT bridged
+        const gap3 = OmegaProtocol.checkCryoProtection(ls, '2026-04-04');
+        assert.equal(gap3.shielded, false);
+        assert.equal(gap3.state.cryoShields, 1);
+        assert.equal(gap3.state.lastCompletedDate, '2026-04-01');
+
+        // Spend 1 shield via a gap=2 rest day, earn Day 7 (+1 -> 1), Day 14 (+1 -> 2), Day 21 (+1 -> 3)
+        OmegaProtocol.checkCryoProtection(ls, '2026-04-03');
+        const ls2 = makeMemStorage();
+        OmegaProtocol.saveState({
+            completedDays: Array.from({ length: 20 }, (_, i) => i + 1),
+            cryoShields: 2,
+            lastCompletedDate: '2026-05-20',
+            expressMode: false,
+            graduated: false
+        }, ls2);
+        const day21 = OmegaProtocol.completeProtocolDay(21, ls2, '2026-05-21');
+        assert.equal(day21.reward.cryo, 1);
+        assert.equal(day21.state.cryoShields, 3);
+
+        // Already at cap (3): Day 21 reward must stay capped at 3
+        const ls3 = makeMemStorage();
+        OmegaProtocol.saveState({
+            completedDays: Array.from({ length: 20 }, (_, i) => i + 1),
+            cryoShields: 3,
+            lastCompletedDate: '2026-05-20',
+            expressMode: false,
+            graduated: false
+        }, ls3);
+        const day21Cap = OmegaProtocol.completeProtocolDay(21, ls3, '2026-05-21');
+        assert.equal(day21Cap.state.cryoShields, 3);
+    });
+
     it('persists Veteran Express Mode toggle cleanly', () => {
         const ls = makeMemStorage();
         assert.equal(OmegaProtocol.loadState(ls).expressMode, false);

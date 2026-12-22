@@ -69,7 +69,7 @@ Driven by **MediaPipe Tasks Vision `PoseLandmarker`** (GPU delegate with automat
 ### 🧭 Newcomer Onboarding, Profiles & Zero-Server Cloud Sync
 - **Built-in Field Guide & Spotlight Tour:** Visual Welcome Gate with 40s preview trailer, 4-tab **`? GUIDE`** (including 8 looping Nova coach GIFs), and an automatic first-visit 4-step Hub Spotlight Tour.
 - **Nova Coach Mission Briefings:** 14 looping Nova GIFs with interactive warm-up cards that check green as you test each move on camera.
-- **Sign Up / Log In & Global Leaderboard:** Optional zero-server **Google Sheets + Apps Script** backend ([docs/google-sheets-backend.md](docs/google-sheets-backend.md)) with salted SHA-256 auth, offline retry queue, cross-device profile sync, and Global Arcade Leaderboard.
+- **Sign Up / Log In & Global Leaderboard:** Optional zero-server **Google Sheets + Apps Script** backend ([docs/google-sheets-backend.md](docs/google-sheets-backend.md)) with Web Crypto PBKDF2-SHA-256 auth (random 16-byte per-user salt, 100,000 iterations), offline retry queue, cross-device profile sync, and Global Arcade Leaderboard.
 
 ---
 
@@ -95,7 +95,7 @@ Webcam & microphone require **HTTPS or `localhost`**. Stand 5–8 ft back so you
 ```bash
 npm test
 ```
-Runs **78 automated unit tests** via Node's built-in test runner (no camera required), covering `PoseDetector` (`PoseLandmarker` GPU→CPU fallback, 2-pose foreground lock, metric 3D `worldLandmarks`, combat priority), `MotionBus`, `MotionBridge`, `HeroSprites`, `AumAnalyzer`, all 3 `rPPG` extractors (`green` / `POS` / `CHROM`), `EffortEstimator`, personalization, `StoryEngine`, `MissionBriefing`, `Engagement`, `AuthProfile`, `SheetsBackend`, `OmegaProtocol`, and `Onboarding`. CI runs on every push.
+Runs **83 automated unit tests** across 17 test files via Node's built-in test runner (no camera required), covering `GamesRegistry`, `PoseDetector` (`PoseLandmarker` GPU→CPU fallback, 2-pose foreground lock, metric 3D `worldLandmarks`, combat priority), `MotionBus`, `MotionBridge`, `HeroSprites`, `AumAnalyzer`, `StudyLogger`, all 3 `rPPG` extractors (`green` / `POS` / `CHROM`), `EffortEstimator`, personalization, `StoryEngine`, `MissionBriefing`, `Engagement`, `AuthProfile` (PBKDF2-SHA-256), `SheetsBackend`, `OmegaProtocol`, and `Onboarding`. CI runs on every push.
 
 ---
 
@@ -139,12 +139,13 @@ mic ──► AumAnalyzer (FFT harmonic purity) ──► Resonance Sanctuary co
 | `assets/sprites/`, `assets/models/` | unified 26-action 16-bit Nova sheet, optimized stage sprites, and 3D `.glb` models |
 | `assets/story/`, `assets/audio/`, `assets/video/` | Arcane 2.5D plates, 21 mastered voiceover MP3s, 9 Reality Shift MP4s, 40s showcase trailer |
 | `assets/coach/moves/` | 14 looping Nova motion coach GIFs |
+| `js/games-registry.js` | single game registry driving the hub grid, HUD controls, music, circuits, and muscle coverage |
 | `js/omega-protocol.js`, `js/onboarding.js` | 21-Day Habit Engine, VEX-9 Shield, Cryo-Shields, Field Guide & 4-Step Hub Spotlight Tour |
-| `js/engagement.js`, `js/auth-profile.js`, `js/sheets-backend.js` | Daily Challenges, 12 Trophies, Analytics SVG charts, salted SHA-256 auth & Google Sheets sync |
+| `js/engagement.js`, `js/auth-profile.js`, `js/sheets-backend.js` | Daily Challenges, 12 Trophies, Analytics SVG charts, PBKDF2-SHA-256 auth & Google Sheets sync |
 | `js/story-data.js`, `js/story-engine.js`, `js/mission-briefing.js` | Story Campaign, dual Arcane/16-bit cutscene engine, TransitionPlayer, Mission Briefings & LiveCoach |
-| `js/pose-detector.js`, `js/motion-bus.js`, `js/motion-bridge.js` | MediaPipe Pose wrapper, combat priority, `activeMoves` filtering & iframe seam |
-| `js/rppg.js`, `js/aum-analyzer.js`, `js/effort.js`, `js/personalize.js` | contactless heart rate, AUM FFT analyzer, effort, adaptive difficulty |
-| `tools/`, `tests/`, `docs/` | Apps Script backend (`Code.gs`), research collector, 78 unit tests & guides |
+| `js/pose-detector.js`, `js/motion-bus.js`, `js/motion-bridge.js` | MediaPipe Pose wrapper, combat priority, `activeMoves` filtering & origin-checked iframe seam |
+| `js/rppg.js`, `js/aum-analyzer.js`, `js/effort.js`, `js/personalize.js`, `js/study-logger.js` | contactless heart rate, AUM FFT analyzer, effort, adaptive difficulty & optional Sanctuary study logger |
+| `tools/`, `tests/`, `docs/` | Apps Script backend (`Code.gs`), seam latency probe (`seam-latency.html`), research collector, 83 unit tests & guides |
 
 ## Deploy
 The app is static (with `manifest.webmanifest` + `sw.js` PWA caching) and deploys automatically to **GitHub Pages** via `.github/workflows/deploy.yml` on every push to `main`.

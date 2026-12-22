@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <link rel="icon" href="data:," />
+  <title>FIT-ARCADE v2 — Reproducible Motion-Seam Latency Probe</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 20px; background: #070b14; color: #e2e8f0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    h1 { margin: 0 0 8px; font-size: 18px; color: #38bdf8; }
+    p  { margin: 0 0 14px; font-size: 13px; color: #94a3b8; max-width: 900px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+    button {
+      background: #0ea5e9; color: #070b14; border: 0; border-radius: 6px;
+      padding: 8px 14px; font-weight: 700; cursor: pointer; font-family: inherit;
+    }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.sec { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; }
+    .grid { display: grid; grid-template-columns: 1fr 420px; gap: 16px; align-items: start; }
+    iframe { width: 100%; height: 420px; border: 2px solid #1e293b; border-radius: 8px; background: #000; }
+    .panel {
+      background: #0f172a; border: 1px solid #1e293b; border-radius: 8px; padding: 14px;
+      font-size: 12px; line-height: 1.6;
+    }
+    .kpi { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 10px 0; }
+    .kpi div { background: #020617; border: 1px solid #1e293b; border-radius: 6px; padding: 8px; }
+    .kpi strong { display: block; font-size: 18px; color: #22e58b; }
+    pre {
+      background: #020617; padding: 10px; border-radius: 6px; overflow: auto;
+      max-height: 220px; font-size: 11px; color: #cbd5e1;
+    }
+  </style>
+  <script src="../js/motion-bus.js"></script>
+</head>
+<body>
+  <h1>FIT-ARCADE v2 — Motion-Seam One-Way Transport Latency Probe</h1>
+  <p>
+    Measures one-way cross-frame <code>postMessage</code> delivery latency (<code>(timeOrigin + now) - sentAt</code>)
+    over <strong>N = 600</strong> consecutive frames during live Phaser 3 rendering with same-origin validation and
+    <code>activeMoves</code> rep filtering active.
+  </p>
+
+  <div class="controls">
+    <button id="btn-run">Run N=600 Probe (5s warm-up)</button>
+    <button id="btn-download" class="sec" disabled>Download JSON</button>
+    <span id="status" style="color:#fbbf24">Loading stage...</span>
+  </div>
+
+  <div class="grid">
+    <iframe id="probe-frame" title="Live Phaser 3 Stage"></iframe>
+    <div class="panel">
+      <div><strong>Stage:</strong> <span id="meta-stage">games/rooftop-runner.html</span></div>
+      <div><strong>activeMoves:</strong> <span id="meta-moves">waiting...</span></div>
+      <div><strong>Origin Check:</strong> <span id="meta-origin"></span></div>
+      <div class="kpi">
+        <div><span>Median</span><strong id="k-med">--</strong></div>
+        <div><span>Mean</span><strong id="k-mean">--</strong></div>
+        <div><span>p95</span><strong id="k-p95">--</strong></div>
+        <div><span>Max</span><strong id="k-max">--</strong></div>
+      </div>
+      <pre id="out-json">Click "Run N=600 Probe" or open with ?autorun=1</pre>
+    </div>
+  </div>
+
+  <script>
+  (function () {
+    const params = new URLSearchParams(location.search);
+    const TARGET_N = Math.max(50, Math.min(5000, Number(params.get('n')) || 600));
+    const WARMUP_MS = Math.max(200, Math.min(15000, Number(params.get('warmup')) || 5000));
+    const STAGE = params.get('stage') || '../games/rooftop-runner.html';
+    const AUTORUN = params.get('autorun') === '1';
+
+    const frame = document.getElementById('probe-frame');
+    const btnRun = document.getElementById('btn-run');
+    const btnDl = document.getElementById('btn-download');
+    const statusEl = document.getElementById('status');
+    const outJson = document.getElementById('out-json');
+
+    document.getElementById('meta-stage').innerText = STAGE;
+
+    const bus = new MotionBus();
+    bus.start();
+    document.getElementById('meta-origin').innerText = bus.allowedOrigin || '(file://)';
+
+    // Wrap _postToGame to stamp absolute monotonic send time without altering bridge semantics
+    const origPost = bus._postToGame.bind(bus);
+    bus._postToGame = function (msg) {
+      if (msg && msg.kind === 'pose') {
+        msg.sentAt = performance.timeOrigin + performance.now();
+      }
+      return origPost(msg);
+    };
+
+    let activeMoves = [];
+    bus.on('game:ready', (d) => {
+      activeMoves = (d && Array.isArray(d.moves)) ? d.moves : [];
+      document.getElementById('meta-moves').innerText = activeMoves.join(', ') || '(none)';
+    });
+
+    let lastResult = null;
+    let running = false;
+
+    function percentile(sorted, p) {
+      if (!sorted.length) return 0;
+      const idx = Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1);
+      return sorted[Math.max(0, idx)];
+    }
+
+    async function runProbe() {
+      if (running) return;
+      running = true;
+      btnRun.disabled = true;
+      btnDl.disabled = true;
+      window.__latencyResult = null;
+
+      bus.attachFrame(frame);
+      // Ensure the stage is running (unpaused)
+      bus.sendControl('resume');
+
+      const samples = [];
+      let collecting = false;
+
+      const iframeWin = frame.contentWindow;
+      const onRecv = (e) => {
+        if (!collecting) return;
+        const d = e.data;
+        if (!d || d.source !== 'fitarcade' || d.kind !== 'pose' || typeof d.sentAt !== 'number') return;
+        const recvAt = iframeWin.performance.timeOrigin + iframeWin.performance.now();
+        const delay = Math.max(0, recvAt - d.sentAt);
+        samples.push(delay);
+      };
+      iframeWin.addEventListener('message', onRecv);
+
+      // Stream synthetic pose payloads (including periodic jump rising-edges + unrelated punch flags
+      // so activeMoves rep filtering and rising-edge detection execute on every frame)
+      let tick = 0;
+      const sendFrame = () => {
+        tick++;
+        const jumpPulse = (tick % 30) === 0;
+        const unrelatedPunch = (tick % 17) === 0;
+        bus._onPose({}, {
+          isJumping: jumpPulse,
+          isSquatting: (tick % 90) >= 75 && (tick % 90) < 82,
+          isPunchingLeft: unrelatedPunch,
+          isPunchingRight: false,
+          isArmsOverhead: false,
+          isPushingFront: false
+        });
+      };
+
+      statusEl.innerText = `Warming up Phaser 3 (${(WARMUP_MS / 1000).toFixed(1)}s)...`;
+      const warmStart = performance.now();
+      await new Promise((resolve) => {
+        const step = () => {
+          sendFrame();
+          if (performance.now() - warmStart >= WARMUP_MS) resolve();
+          else requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      });
+
+      statusEl.innerText = `Collecting N = ${TARGET_N} consecutive frames...`;
+      collecting = true;
+      await new Promise((resolve) => {
+        const step = () => {
+          if (samples.length >= TARGET_N) {
+            collecting = false;
+            resolve();
+            return;
+          }
+          sendFrame();
+          requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      });
+
+      iframeWin.removeEventListener('message', onRecv);
+
+      const used = samples.slice(0, TARGET_N);
+      const sorted = [...used].sort((a, b) => a - b);
+      const mean = used.reduce((a, b) => a + b, 0) / used.length;
+      const med = percentile(sorted, 50);
+      const p95 = percentile(sorted, 95);
+      const max = sorted[sorted.length - 1] || 0;
+      const min = sorted[0] || 0;
+
+      lastResult = {
+        measuredAt: new Date().toISOString(),
+        stage: STAGE,
+        n: used.length,
+        warmupMs: WARMUP_MS,
+        originChecked: true,
+        allowedOrigin: bus.allowedOrigin,
+        activeMoves: activeMoves.length ? activeMoves : Array.from(bus.activeMoves || []),
+        sessionRepsCounted: bus.reps,
+        medianMs: +med.toFixed(3),
+        meanMs: +mean.toFixed(3),
+        p95Ms: +p95.toFixed(3),
+        maxMs: +max.toFixed(3),
+        minMs: +min.toFixed(3),
+        userAgent: navigator.userAgent,
+        hardwareConcurrency: navigator.hardwareConcurrency || null
+      };
+
+      document.getElementById('k-med').innerText = `${lastResult.medianMs.toFixed(2)} ms`;
+      document.getElementById('k-mean').innerText = `${lastResult.meanMs.toFixed(2)} ms`;
+      document.getElementById('k-p95').innerText = `${lastResult.p95Ms.toFixed(2)} ms`;
+      document.getElementById('k-max').innerText = `${lastResult.maxMs.toFixed(2)} ms`;
+      outJson.innerText = JSON.stringify(lastResult, null, 2);
+      statusEl.innerText = `Done (N=${used.length}, reps=${bus.reps})`;
+      btnRun.disabled = false;
+      btnDl.disabled = false;
+      running = false;
+      window.__latencyResult = lastResult;
+    }
+
+    btnRun.addEventListener('click', runProbe);
+    btnDl.addEventListener('click', () => {
+      if (!lastResult) return;
+      const blob = new Blob([JSON.stringify(lastResult, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `fitarcade-v2-seam-latency-${Date.now()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+
+    frame.addEventListener('load', () => {
+      bus.attachFrame(frame);
+      statusEl.innerText = 'Stage ready.';
+      if (AUTORUN) setTimeout(runProbe, 400);
+    });
+    // Set src AFTER registering load listener so the load event never races
+    frame.src = STAGE;
+  })();
+  </script>
+</body>
+</html>

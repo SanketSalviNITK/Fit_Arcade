@@ -118,8 +118,8 @@ function renderGameGrid() {
         grid.innerHTML = `
             <div class="community-empty-card">
                 <h3>BE THE FIRST COMMUNITY DEVELOPER</h3>
-                <p>No community-contributed cartridges merged yet. Drop an HTML5 game into <code>games/</code>, declare <code>window.MOTION_MAP</code>, add your credit in <code>js/games-registry.js</code>, and open a PR.</p>
-                <button type="button" class="btn-arcade yellow" onclick="openSubmitGameModal()">+ SUBMIT YOUR GAME</button>
+                <p>No community-contributed cartridges published yet. Open Creator Studio to grab our official 16-bit Nova Sprite Kit, upload your game, and track live plays &amp; 1–5★ ratings.</p>
+                <button type="button" class="btn-arcade yellow" onclick="openCreatorStudio('kit')">⚡ OPEN CREATOR STUDIO</button>
             </div>
         `;
         return;
@@ -134,6 +134,11 @@ function renderGameGrid() {
         const best = (typeof Store !== 'undefined' && typeof Store.getBestScore === 'function') ? Store.getBestScore(file) : 0;
         const bestBadge = best > 0 ? `<span class="game-best-pill">BEST ${best.toLocaleString()}</span>` : '';
         const communityBadge = m.community ? '<span class="game-community-pill">COMMUNITY</span>' : '';
+        const cStats = (typeof CreatorStudioUI !== 'undefined') ? CreatorStudioUI.getCardStats(file) : null;
+        const statsBits = [];
+        if (cStats && cStats.plays > 0) statsBits.push(`▶ ${cStats.plays}`);
+        if (cStats && cStats.ratingCount > 0) statsBits.push(`★ ${cStats.avgRating.toFixed(1)} (${cStats.ratingCount})`);
+        const statsPill = statsBits.length ? `<div class="game-stats-row">${statsBits.join(' · ')}</div>` : '';
         let authorRow = '';
         if (m.author && m.author.name) {
             const safeName = _escapeHtml(m.author.name);
@@ -154,6 +159,7 @@ function renderGameGrid() {
                 <div class="game-card-body">
                     <h3 class="game-title">${m.title}</h3>
                     ${authorRow}
+                    ${statsPill}
                     <p class="game-desc">${m.desc}</p>
                     <div class="game-ctrl-chips">${chips}</div>
                 </div>
@@ -545,13 +551,30 @@ function launchMVP(filename, opts) {
     const frame = document.getElementById('game-frame');
     frame.dataset.loaded = '0';
     frame.addEventListener('load', () => { frame.dataset.loaded = '1'; }, { once: true });
-    let targetSrc = filename;
-    if (filename === 'games/resonance-sanctuary.html' && typeof StudyLogger !== 'undefined' && typeof location !== 'undefined') {
-        targetSrc += StudyLogger.buildForwardQuery(location.search);
-    }
-    frame.src = targetSrc;
 
-    if (typeof motionBus !== 'undefined') motionBus.attachFrame(frame);
+    const isCommunitySandboxed = filename.startsWith('community:') && typeof CreatorStudioUI !== 'undefined' && typeof CreatorStudio !== 'undefined';
+    if (isCommunitySandboxed) {
+        const cg = CreatorStudioUI.getApprovedCommunityGame(filename);
+        if (cg && cg.codeHtml) {
+            frame.removeAttribute('src');
+            frame.setAttribute('sandbox', 'allow-scripts');
+            frame.srcdoc = CreatorStudio.prepareSandboxedHtml(cg.codeHtml);
+        }
+    } else {
+        frame.removeAttribute('sandbox');
+        frame.removeAttribute('srcdoc');
+        let targetSrc = filename;
+        if (filename === 'games/resonance-sanctuary.html' && typeof StudyLogger !== 'undefined' && typeof location !== 'undefined') {
+            targetSrc += StudyLogger.buildForwardQuery(location.search);
+        }
+        frame.src = targetSrc;
+    }
+
+    window.__lastPlayedGameKey = filename;
+    window.__lastPlayedGameTitle = meta.title;
+    if (typeof CreatorStudio !== 'undefined') CreatorStudio.recordPlay(filename).catch(() => {});
+
+    if (typeof motionBus !== 'undefined') motionBus.attachFrame(frame, { sandboxed: isCommunitySandboxed });
     if (!deferStart && typeof GameAudio !== 'undefined') GameAudio.start(filename);
     if (window.__researchOn && typeof DataLogger !== 'undefined') DataLogger.start({ game: filename });
     MotionHUD.start();
@@ -595,7 +618,12 @@ function quitMVP() {
         singleStats = WorkoutSession.end();
     }
 
-    document.getElementById('game-frame').src = '';
+    const gf = document.getElementById('game-frame');
+    if (gf) {
+        gf.removeAttribute('sandbox');
+        gf.removeAttribute('srcdoc');
+        gf.src = '';
+    }
 
     if (typeof motionBus !== 'undefined') motionBus.detachFrame();
     if (typeof GameAudio !== 'undefined') GameAudio.stop();

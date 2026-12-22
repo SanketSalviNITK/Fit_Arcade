@@ -15,6 +15,9 @@
 // Optional shared token. Leave '' for open arcade/lab access, or set a passphrase
 // and enter the same value under "API Token" in FIT-ARCADE System Settings.
 var APP_TOKEN = '';
+// Optional maintainer passphrase for approving/reviewing community games in Creator Studio.
+// Set this before accepting public submissions!
+var ADMIN_TOKEN = 'FITARCADE-ADMIN-2026';
 
 var SCHEMAS = {
   Players: [
@@ -32,6 +35,14 @@ var SCHEMAS = {
   ResearchTelemetry: [
     'timestamp', 'participantId', 'playerId', 'gameFile', 'rppgMethod',
     'meanHR', 'peakHR', 'hrConfidence', 'meanEffort', 'totalReps', 'score', 'notes'
+  ],
+  CommunityGames: [
+    'gameId', 'authorUsername', 'authorName', 'authorUrl', 'title', 'desc', 'target',
+    'banner', 'accent', 'primaryMove', 'controlsJson', 'status', 'reviewNotes',
+    'plays', 'ratingSum', 'ratingCount', 'submittedAt', 'updatedAt', 'codeHtml'
+  ],
+  GameRatings: [
+    'timestamp', 'gameId', 'playerId', 'nickname', 'stars', 'comment', 'playMode'
   ]
 };
 
@@ -99,6 +110,27 @@ function doGet(e) {
       return _jsonOut({ ok: true, data: _readProfile(pid) });
     }
 
+    if (action === 'community_games') {
+      return _jsonOut({ ok: true, games: _readCommunityGames('approved', '') });
+    }
+
+    if (action === 'my_submissions') {
+      var uname = _cleanUsername(p.username);
+      if (!uname) return _jsonOut({ ok: false, error: 'Missing username' });
+      return _jsonOut({ ok: true, games: _readCommunityGames('all', uname) });
+    }
+
+    if (action === 'admin_queue') {
+      if (ADMIN_TOKEN && String(p.adminToken || '') !== ADMIN_TOKEN) {
+        return _jsonOut({ ok: false, error: 'Invalid admin token' });
+      }
+      return _jsonOut({ ok: true, games: _readCommunityGames('all', '') });
+    }
+
+    if (action === 'game_stats') {
+      return _jsonOut({ ok: true, stats: _readGameStats() });
+    }
+
     return _jsonOut({ ok: false, error: 'Unknown action: ' + action });
   } catch (err) {
     return _jsonOut({ ok: false, error: String(err) });
@@ -140,6 +172,10 @@ function _handleMutation(item) {
   if (action === 'sync_profile') return _upsertPlayer(item);
   if (action === 'upsert_score') return _upsertScore(item);
   if (action === 'log_telemetry') return _appendTelemetry(item);
+  if (action === 'submit_game') return _submitCommunityGame(item);
+  if (action === 'review_game') return _reviewCommunityGame(item);
+  if (action === 'record_play') return _recordGamePlay(item);
+  if (action === 'rate_game') return _rateGame(item);
   if (action === 'log_workout') {
     var w = _appendWorkout(item);
     if (item.profile) _upsertPlayer(item.profile);
@@ -413,4 +449,197 @@ function _readProfile(pid) {
   }
 
   return { profile: profile, bestScores: bestScores };
+}
+
+// =========================================================================
+//  CREATOR STUDIO: COMMUNITY GAME SUBMISSIONS, ADMIN REVIEW, PLAYS & RATINGS
+// =========================================================================
+function _rowToCommunityGame(row) {
+  var rCount = Number(row[15]) || 0;
+  var rSum = Number(row[14]) || 0;
+  var controls = [];
+  try { controls = JSON.parse(String(row[10] || '[]')) || []; } catch (_) {}
+  return {
+    gameId: String(row[0] || ''),
+    authorUsername: String(row[1] || ''),
+    authorName: String(row[2] || ''),
+    authorUrl: String(row[3] || ''),
+    title: String(row[4] || ''),
+    desc: String(row[5] || ''),
+    target: String(row[6] || 'Full Body'),
+    banner: String(row[7] || 'assets/sprites/rooftop/city_mid.png'),
+    accent: String(row[8] || '#00e5ff'),
+    primaryMove: String(row[9] || 'jump'),
+    controls: controls,
+    status: String(row[11] || 'pending'),
+    reviewNotes: String(row[12] || ''),
+    plays: Number(row[13]) || 0,
+    ratingSum: rSum,
+    ratingCount: rCount,
+    avgRating: rCount > 0 ? Math.round((rSum / rCount) * 10) / 10 : 0,
+    submittedAt: String(row[16] || ''),
+    updatedAt: String(row[17] || ''),
+    codeHtml: String(row[18] || '')
+  };
+}
+
+function _readCommunityGames(statusFilter, authorFilter) {
+  var sh = _getSheet('CommunityGames');
+  var rows = sh.getDataRange().getValues();
+  var out = [];
+  for (var r = 1; r < rows.length; r++) {
+    var g = _rowToCommunityGame(rows[r]);
+    if (!g.gameId) continue;
+    if (statusFilter && statusFilter !== 'all' && g.status !== statusFilter) continue;
+    if (authorFilter && _cleanUsername(g.authorUsername) !== authorFilter) continue;
+    out.push(g);
+  }
+  return out;
+}
+
+function _submitCommunityGame(d) {
+  var uname = _cleanUsername(d.authorUsername);
+  var title = _safeStr(d.title, 48);
+  var codeHtml = String(d.codeHtml || '');
+  if (uname.length < 3) throw new Error('Sign in with a valid developer account first.');
+  if (title.length < 2) throw new Error('Game title must be at least 2 characters.');
+  if (codeHtml.length < 80 || codeHtml.length > 48000) {
+    throw new Error('Game HTML must be between 80 and 48,000 characters for zero-server hosting.');
+  }
+
+  var sh = _getSheet('CommunityGames');
+  var rows = sh.getDataRange().getValues();
+  var now = new Date().toISOString();
+  var gameId = _safeStr(d.gameId || ('CG-' + Utilities.getUuid().slice(0, 8).toUpperCase()), 32);
+
+  var rowIdx = -1;
+  for (var r = 1; r < rows.length; r++) {
+    if (String(rows[r][0]) === gameId && _cleanUsername(rows[r][1]) === uname) {
+      rowIdx = r + 1;
+      break;
+    }
+  }
+
+  var existing = rowIdx > 0 ? rows[rowIdx - 1] : null;
+  var newRow = [
+    gameId,
+    uname,
+    _safeStr(d.authorName || uname, 40),
+    _safeStr(d.authorUrl || '', 160),
+    title,
+    _safeStr(d.desc || '', 220),
+    _safeStr(d.target || 'Community Exergame', 40),
+    _safeStr(d.banner || 'assets/sprites/rooftop/city_mid.png', 120),
+    _safeStr(d.accent || '#a855f7', 16),
+    _safeStr(d.primaryMove || 'jump', 24),
+    String(d.controlsJson || '[]').slice(0, 1200),
+    'pending',
+    '',
+    existing ? (Number(existing[13]) || 0) : 0,
+    existing ? (Number(existing[14]) || 0) : 0,
+    existing ? (Number(existing[15]) || 0) : 0,
+    existing ? String(existing[16] || now) : now,
+    now,
+    codeHtml
+  ];
+
+  if (rowIdx > 0) sh.getRange(rowIdx, 1, 1, newRow.length).setValues([newRow]);
+  else sh.appendRow(newRow);
+  return { gameId: gameId, status: 'pending', updatedAt: now };
+}
+
+function _reviewCommunityGame(d) {
+  if (ADMIN_TOKEN && String(d.adminToken || '') !== ADMIN_TOKEN) {
+    throw new Error('Invalid maintainer admin token.');
+  }
+  var gameId = _safeStr(d.gameId, 32);
+  var status = String(d.status || '').trim();
+  if (['approved', 'changes_requested', 'rejected', 'pending'].indexOf(status) === -1) {
+    throw new Error('Invalid review status.');
+  }
+  var sh = _getSheet('CommunityGames');
+  var rows = sh.getDataRange().getValues();
+  var now = new Date().toISOString();
+  for (var r = 1; r < rows.length; r++) {
+    if (String(rows[r][0]) === gameId) {
+      sh.getRange(r + 1, 12).setValue(status);
+      sh.getRange(r + 1, 13).setValue(_safeStr(d.reviewNotes || '', 300));
+      sh.getRange(r + 1, 18).setValue(now);
+      return { gameId: gameId, status: status, updatedAt: now };
+    }
+  }
+  throw new Error('Submission not found: ' + gameId);
+}
+
+function _recordGamePlay(d) {
+  var gameId = _safeStr(d.gameId, 64);
+  if (!gameId) return { ignored: true };
+  var sh = _getSheet('CommunityGames');
+  var rows = sh.getDataRange().getValues();
+  for (var r = 1; r < rows.length; r++) {
+    if (String(rows[r][0]) === gameId) {
+      var next = (Number(rows[r][13]) || 0) + 1;
+      sh.getRange(r + 1, 14).setValue(next);
+      return { gameId: gameId, plays: next };
+    }
+  }
+  return { gameId: gameId, plays: 1 };
+}
+
+function _rateGame(d) {
+  var gameId = _safeStr(d.gameId, 64);
+  var stars = Math.round(_safeNum(d.stars, 1, 5));
+  if (!gameId || stars < 1 || stars > 5) throw new Error('Rating requires gameId and 1-5 stars.');
+  var now = new Date().toISOString();
+  var rSh = _getSheet('GameRatings');
+  rSh.appendRow([
+    now,
+    gameId,
+    _safeStr(d.playerId || '', 64),
+    _safeStr(d.nickname || 'PLAYER', 32),
+    stars,
+    _safeStr(d.comment || '', 240),
+    _safeStr(d.playMode || 'exergame', 16)
+  ]);
+
+  var cSh = _getSheet('CommunityGames');
+  var rows = cSh.getDataRange().getValues();
+  for (var r = 1; r < rows.length; r++) {
+    if (String(rows[r][0]) === gameId) {
+      var nextSum = (Number(rows[r][14]) || 0) + stars;
+      var nextCnt = (Number(rows[r][15]) || 0) + 1;
+      cSh.getRange(r + 1, 15).setValue(nextSum);
+      cSh.getRange(r + 1, 16).setValue(nextCnt);
+      return { gameId: gameId, avgRating: Math.round((nextSum / nextCnt) * 10) / 10, ratingCount: nextCnt };
+    }
+  }
+  return { gameId: gameId, stars: stars, logged: true };
+}
+
+function _readGameStats() {
+  var out = {};
+  var cSh = _getSheet('CommunityGames');
+  var cRows = cSh.getDataRange().getValues();
+  for (var r = 1; r < cRows.length; r++) {
+    var gid = String(cRows[r][0] || '');
+    if (!gid) continue;
+    var cnt = Number(cRows[r][15]) || 0;
+    var sum = Number(cRows[r][14]) || 0;
+    out[gid] = {
+      plays: Number(cRows[r][13]) || 0,
+      ratingCount: cnt,
+      avgRating: cnt > 0 ? Math.round((sum / cnt) * 10) / 10 : 0
+    };
+  }
+  var rSh = _getSheet('GameRatings');
+  var rRows = rSh.getDataRange().getValues();
+  for (var i = 1; i < rRows.length; i++) {
+    var k = String(rRows[i][1] || '');
+    if (!k || out[k]) continue;
+    if (!out[k]) out[k] = { plays: 0, ratingSum: 0, ratingCount: 0, avgRating: 0 };
+    out[k].ratingSum += Number(rRows[i][4]) || 0;
+    out[k].ratingCount += 1;
+    out[k].avgRating = Math.round((out[k].ratingSum / out[k].ratingCount) * 10) / 10;
+  }
+  return out;
 }

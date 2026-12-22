@@ -512,7 +512,7 @@
                                 <span class="exergame-only">Showing camera body movements</span>
                                 <span class="keyboard-only">Showing keyboard arcade bindings</span>
                             </div>
-                            <button type="button" id="btn-submit-game" class="btn-ghost compact-btn accent-cyan" onclick="openSubmitGameModal()">+ SUBMIT A GAME</button>
+                            <button type="button" id="btn-submit-game" class="btn-ghost compact-btn accent-cyan" onclick="openCreatorStudio('kit')">⚡ CREATOR STUDIO</button>
                         </div>
                     </div>
                     <!-- Populated dynamically by renderGameGrid() in js/hub.js -->
@@ -799,6 +799,23 @@
                         <h4>Peak Heart Rate</h4>
                         <p id="summary-peakhr">-- bpm</p>
                     </div>
+                </div>
+
+                <!-- 1-5 Star Experience Rating Widget (Feeds Official & Community Developer Analytics) -->
+                <div id="summary-rating-box" class="summary-rating-box" style="display:none;">
+                    <div id="summary-rating-title" class="summary-rating-title">RATE YOUR EXPERIENCE</div>
+                    <div id="summary-rating-stars" class="summary-rating-stars" role="group" aria-label="Star rating">
+                        <button type="button" class="star-btn" data-star="1" onclick="CreatorStudioUI.selectRatingStar(1)" aria-label="1 star">★</button>
+                        <button type="button" class="star-btn" data-star="2" onclick="CreatorStudioUI.selectRatingStar(2)" aria-label="2 stars">★</button>
+                        <button type="button" class="star-btn" data-star="3" onclick="CreatorStudioUI.selectRatingStar(3)" aria-label="3 stars">★</button>
+                        <button type="button" class="star-btn" data-star="4" onclick="CreatorStudioUI.selectRatingStar(4)" aria-label="4 stars">★</button>
+                        <button type="button" class="star-btn" data-star="5" onclick="CreatorStudioUI.selectRatingStar(5)" aria-label="5 stars">★</button>
+                    </div>
+                    <div class="summary-rating-row">
+                        <input type="text" id="summary-rating-comment" class="neon-number" maxlength="200" placeholder="Optional quick feedback for the developer..." />
+                        <button type="button" class="btn-arcade yellow compact" onclick="CreatorStudioUI.submitSummaryRating()">SUBMIT RATING</button>
+                    </div>
+                    <div id="summary-rating-status" class="summary-rating-status"></div>
                 </div>
 
                 <div class="share-card-wrap">
@@ -1196,46 +1213,103 @@
         </div>
     </div>
 
-    <!-- Submit a Community Game Modal -->
-    <div id="submit-game-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="submit-game-title">
-        <div class="arcade-panel submit-game-modal-panel">
+    <!-- Full 4-Tab Creator Studio Modal (Sprite Kit, Upload & Motion Mapper, My Submissions & Analytics, Maintainer Review) -->
+    <div id="creator-studio-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="cs-modal-title">
+        <div class="arcade-panel cs-modal-panel">
             <div class="panel-header">
-                <span id="submit-game-title">SUBMIT A COMMUNITY EXERGAME</span>
-                <button type="button" class="btn-ghost danger" onclick="closeSubmitGameModal()">CLOSE</button>
+                <span id="cs-modal-title">⚡ FIT-ARCADE CREATOR STUDIO</span>
+                <button type="button" class="btn-ghost danger" onclick="CreatorStudioUI.close()">CLOSE</button>
             </div>
-            <p class="submit-game-lead">
-                Build any HTML5 keyboard game (Phaser 3, Three.js, or plain Canvas), map body movements in 5 lines of code, and submit a GitHub Pull Request. Approved games go live on <strong>FIT-ARCADE</strong> with full developer credit!
-            </p>
-            <div class="submit-steps-grid">
-                <div class="submit-step-card">
-                    <span class="submit-step-num">01</span>
-                    <h4>Copy Starter Template</h4>
-                    <p>Fork the repo and copy <code>games/_template.html</code> to <code>games/your-game.html</code>.</p>
+
+            <div class="cs-tab-bar" role="tablist">
+                <button type="button" class="cs-tab-btn active" data-cs-tab="kit" onclick="CreatorStudioUI.switchTab('kit')">1. SPRITE &amp; THEME KIT</button>
+                <button type="button" class="cs-tab-btn" data-cs-tab="upload" onclick="CreatorStudioUI.switchTab('upload')">2. UPLOAD &amp; MOTION MAP</button>
+                <button type="button" class="cs-tab-btn" data-cs-tab="submissions" onclick="CreatorStudioUI.switchTab('submissions')">3. MY SUBMISSIONS &amp; STATS</button>
+                <button type="button" class="cs-tab-btn" data-cs-tab="admin" onclick="CreatorStudioUI.switchTab('admin')">4. MAINTAINER REVIEW</button>
+            </div>
+
+            <!-- TAB 1: Official 16-Bit Sprite & Theme Kit -->
+            <div id="cs-pane-kit" class="cs-pane active">
+                <p class="submit-game-lead">
+                    Build community exergames that match FIT-ARCADE's cohesive 16-bit cyberpunk aesthetic. Reuse Nova's official 26-action hero sprite sheet, stage backdrops, and neon color tokens — then click <strong>LOAD STARTER INTO EDITOR</strong> to test-play &amp; submit in minutes!
+                </p>
+                <div class="cs-hero-kit-box">
+                    <img src="assets/coach/moves/uppercut.gif" alt="Nova Hero Kit" class="cs-hero-thumb" />
+                    <div>
+                        <h4>Nova 26-Action Master Sprite Sheet</h4>
+                        <p>Import <code>&lt;script src="../js/hero-sprites.js"&gt;&lt;/script&gt;</code> and draw any of 26 calibrated animations (<code>run</code>, <code>jump</code>, <code>squat</code>, <code>punch</code>, <code>uppercut</code>, <code>kick</code>, <code>guard</code>, <code>superman</code>, <code>climb</code>) from <code>../assets/sprites/hero/nova_master_sheet.png</code>.</p>
+                    </div>
                 </div>
-                <div class="submit-step-card">
-                    <span class="submit-step-num">02</span>
-                    <h4>Map Body Motions</h4>
-                    <p>Declare <code>window.MOTION_MAP</code> (choose from 22 moves) and load <code>../js/motion-bridge.js</code>.</p>
-                </div>
-                <div class="submit-step-card">
-                    <span class="submit-step-num">03</span>
-                    <h4>Add Registry + Credit</h4>
-                    <p>Append 1 entry in <code>js/games-registry.js</code> with <code>community: true</code> and your <code>author</code> name &amp; link.</p>
-                </div>
-                <div class="submit-step-card">
-                    <span class="submit-step-num">04</span>
-                    <h4>Automated Security &amp; PR Gate</h4>
-                    <p>GitHub CI checks motion-map validity, zero network exfiltration, and clean boot. Once approved &amp; merged, your game goes live!</p>
+                <h4 class="cs-subhead">OFFICIAL NEON PALETTE</h4>
+                <div id="cs-palette-grid" class="cs-palette-grid"></div>
+
+                <h4 class="cs-subhead">OFFICIAL 16-BIT STAGE BACKDROPS (CLICK TO SELECT FOR STARTER)</h4>
+                <div id="cs-backdrops-grid" class="cs-backdrops-grid"></div>
+
+                <div class="submit-game-actions">
+                    <button type="button" class="btn-ghost" onclick="CreatorStudioUI.downloadThematicStarter()">DOWNLOAD STARTER (.HTML)</button>
+                    <button type="button" class="btn-arcade yellow" onclick="CreatorStudioUI.loadStarterIntoEditor()">LOAD STARTER INTO EDITOR &rarr;</button>
                 </div>
             </div>
-            <pre class="submit-code-snippet"><code>window.MOTION_MAP = {
-  jump:  { type: 'tap',  code: 'Space',     keyCode: 32, key: ' ' },
-  squat: { type: 'hold', code: 'ArrowDown', keyCode: 40, state: 'isSquatting' }
-};</code></pre>
-            <div class="submit-game-actions">
-                <a class="btn-arcade yellow" href="https://github.com/SanketSalviNITK/Fit_Arcade/blob/main/docs/adding-a-game.md" target="_blank" rel="noopener noreferrer">READ DEVELOPER GUIDE</a>
-                <a class="btn-ghost" href="https://github.com/SanketSalviNITK/Fit_Arcade/blob/main/games/_template.html" target="_blank" rel="noopener noreferrer">VIEW _TEMPLATE.HTML</a>
-                <a class="btn-ghost accent-emerald" href="https://github.com/SanketSalviNITK/Fit_Arcade/compare" target="_blank" rel="noopener noreferrer">OPEN PULL REQUEST</a>
+
+            <!-- TAB 2: Upload & Visual Motion Mapper -->
+            <div id="cs-pane-upload" class="cs-pane">
+                <div id="cs-auth-status" class="cs-auth-bar"></div>
+
+                <div class="cs-form-grid">
+                    <label><span>GAME TITLE</span><input type="text" id="cs-title-input" class="neon-number full" maxlength="48" placeholder="e.g. Neon Pulse Dash" /></label>
+                    <label><span>MUSCLE / CATEGORY</span><input type="text" id="cs-target-input" class="neon-number full" maxlength="40" placeholder="e.g. Legs · Cardio" value="Community Exergame" /></label>
+                    <label><span>CARD BACKDROP</span><select id="cs-banner-select" class="neon-number full"></select></label>
+                    <label><span>DEVELOPER LINK (OPTIONAL HTTPS)</span><input type="text" id="cs-author-url-input" class="neon-number full" maxlength="160" placeholder="https://github.com/your-handle" /></label>
+                </div>
+                <label class="cs-full-label"><span>SHORT DESCRIPTION</span><input type="text" id="cs-desc-input" class="neon-number full" maxlength="220" placeholder="One-sentence summary of your game and exercises..." /></label>
+
+                <div class="cs-mapper-head">
+                    <h4 class="cs-subhead" style="margin:0">VISUAL MOTION MAPPER (ASSIGN BODY MOVEMENTS &rarr; KEYS)</h4>
+                    <button type="button" class="btn-ghost compact-btn accent-cyan" onclick="CreatorStudioUI.injectMotionMap()">APPLY MOTION_MAP TO CODE</button>
+                </div>
+                <div id="cs-motion-mapper" class="cs-motion-mapper"></div>
+
+                <div class="cs-upload-row">
+                    <label class="btn-ghost compact-btn" style="cursor:pointer">
+                        UPLOAD .HTML FILE
+                        <input type="file" accept=".html,.htm" style="display:none" onchange="CreatorStudioUI.handleFileUpload(this)" />
+                    </label>
+                    <button type="button" class="btn-ghost compact-btn" onclick="CreatorStudioUI.loadStarterIntoEditor()">GENERATE THEMATIC STARTER</button>
+                    <button type="button" class="btn-ghost compact-btn accent-emerald" onclick="CreatorStudioUI.testInSandbox()">▶ TEST-PLAY IN SANDBOX</button>
+                </div>
+
+                <textarea id="cs-code-input" class="cs-code-editor" rows="9" placeholder="Upload or paste your standalone HTML5 game code here..." oninput="CreatorStudioUI.runLivePreCheck()"></textarea>
+                <div id="cs-precheck-box" class="cs-precheck-box"></div>
+
+                <div id="cs-preview-wrap" class="cs-preview-wrap" style="display:none;">
+                    <div class="cs-preview-label">LIVE SANDBOXED PREVIEW (<code>sandbox="allow-scripts"</code> · <code>connect-src 'none'</code>)</div>
+                    <iframe id="cs-sandbox-preview" class="cs-sandbox-iframe" sandbox="allow-scripts" title="Community Game Sandbox Preview"></iframe>
+                </div>
+
+                <div class="cs-submit-bar">
+                    <span id="cs-submit-msg" class="cs-submit-msg"></span>
+                    <button type="button" class="btn-arcade yellow" onclick="CreatorStudioUI.submitFromEditor()">SUBMIT FOR REVIEW</button>
+                </div>
+            </div>
+
+            <!-- TAB 3: My Submissions & Analytics -->
+            <div id="cs-pane-submissions" class="cs-pane">
+                <p class="submit-game-lead">Track approval status, maintainer review notes, visitor play counts, and 1–5★ experience ratings for every game you submitted.</p>
+                <div id="cs-my-submissions-list" class="cs-sub-list"></div>
+            </div>
+
+            <!-- TAB 4: Maintainer Review Queue -->
+            <div id="cs-pane-admin" class="cs-pane">
+                <div class="cs-admin-bar">
+                    <input type="password" id="cs-admin-token" class="neon-number" placeholder="Admin Token (Google Sheets mode)" />
+                    <button type="button" class="btn-arcade yellow compact" onclick="CreatorStudioUI.renderAdminQueue()">LOAD REVIEW QUEUE</button>
+                </div>
+                <div id="cs-admin-preview-wrap" class="cs-preview-wrap" style="display:none;">
+                    <div class="cs-preview-label">MAINTAINER SANDBOX TEST-PLAY</div>
+                    <iframe id="cs-admin-sandbox" class="cs-sandbox-iframe" sandbox="allow-scripts" title="Admin Sandbox Preview"></iframe>
+                </div>
+                <div id="cs-admin-list" class="cs-sub-list"></div>
             </div>
         </div>
     </div>
@@ -1262,6 +1336,8 @@
     <script src="js/game-audio.js"></script>
     <script src="js/data-logger.js"></script>
     <script src="js/study-logger.js"></script>
+    <script src="js/creator-studio.js"></script>
+    <script src="js/creator-studio-ui.js"></script>
     <script src="js/app.js"></script>
     <script src="js/summary.js"></script>
     <script src="js/circuit.js"></script>

@@ -118,6 +118,9 @@ function renderProgress() {
 
 function populateSummary(stats, prog) {
     if (!stats) stats = { reps: 0, score: 0, elapsed: 0, hrSum: 0, hrCount: 0, hrPeak: 0, games: 0, program: WORKOUT_PROGRAM.name };
+    if (typeof CreatorStudioUI !== 'undefined' && typeof CreatorStudioUI.setupSummaryRating === 'function') {
+        CreatorStudioUI.setupSummaryRating(window.__lastPlayedGameKey || '', window.__lastPlayedGameTitle || stats.program);
+    }
 
     const avgHR = stats.hrCount ? Math.round(stats.hrSum / stats.hrCount) : 0;
     const kcal = estimateKcal(stats.reps, stats.elapsed, window.USER_WEIGHT_KG);

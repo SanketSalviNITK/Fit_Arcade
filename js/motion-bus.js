@@ -81,21 +81,24 @@ class MotionBus {
         // Origin the hub and its game iframes are served from. Messages are only sent to,
         // and accepted from, this origin. null when there is no browser location (unit tests).
         this.allowedOrigin = (typeof location !== 'undefined' && location && location.origin) || null;
+        this.sandboxedFrame = false;
     }
 
-    /** postMessage target origin: our own origin, or '*' only for file:// pages (origin "null"). */
+    /** postMessage target origin: our own origin, or '*' for file:// or opaque-sandboxed community frames. */
     _targetOrigin() {
+        if (this.sandboxedFrame) return '*';
         return (this.allowedOrigin && this.allowedOrigin !== 'null') ? this.allowedOrigin : '*';
     }
 
     /**
      * True only for messages that come from the active game iframe's window and, in a browser,
-     * from the hub's own origin. The 'fitarcade-game' tag alone is not trusted, because any page
-     * can write it into a message.
+     * from the hub's own origin (or opaque "null" origin ONLY when running an explicitly sandboxed
+     * community iframe). The 'fitarcade-game' tag alone is never trusted.
      */
     _isFromActiveGame(e) {
         const frameWin = this.targetFrame && this.targetFrame.contentWindow;
         if (!e || !frameWin || e.source !== frameWin) return false;
+        if (this.sandboxedFrame) return (e.origin === 'null' || e.origin === this.allowedOrigin);
         if (this.allowedOrigin && this.allowedOrigin !== 'null' && e.origin !== this.allowedOrigin) return false;
         return true;
     }
@@ -127,8 +130,9 @@ class MotionBus {
     // ---- game iframe wiring ----
 
     /** Point the bus at the active game iframe and reset per-session counters. */
-    attachFrame(iframeEl) {
+    attachFrame(iframeEl, opts) {
         this.targetFrame = iframeEl;
+        this.sandboxedFrame = !!(opts && opts.sandboxed);
         this.reps = 0;
         this._prev = {};
         this.gameScore = 0;
@@ -138,6 +142,7 @@ class MotionBus {
 
     detachFrame() {
         this.targetFrame = null;
+        this.sandboxedFrame = false;
         this.activeMoves = null;
     }
 

@@ -7,11 +7,13 @@ class KeyboardEvent extends Event {
 }
 
 /** Boots motion-bridge.js inside a fake game iframe with the given MOTION_MAP. */
-function bootBridge(map) {
+function bootBridge(map, location) {
     const win = new EventTarget();
     win.MOTION_MAP = map;
     win.sent = [];
-    win.postMessage = (m) => win.sent.push(m);
+    win.targets = [];
+    if (location) win.location = location;
+    win.postMessage = (m, t) => { win.sent.push(m); win.targets.push(t); };
     const keys = [];
     win.addEventListener('keydown', (e) => keys.push(['down', e.code, e.keyCode, e.which]));
     win.addEventListener('keyup', (e) => keys.push(['up', e.code, e.keyCode]));
@@ -19,7 +21,7 @@ function bootBridge(map) {
         window: win, KeyboardEvent,
         setTimeout: (...a) => setTimeout(...a),
     });
-    const send = (data) => win.dispatchEvent(new MessageEvent('message', { data }));
+    const send = (data, origin) => win.dispatchEvent(new MessageEvent('message', origin ? { data, origin } : { data }));
     return { win, keys, send };
 }
 
@@ -48,11 +50,20 @@ test('a hold mapping presses once while the posture is true and releases on fals
     assert.deepEqual(keys.at(-1), ['up', 'ArrowDown', 40]);
 });
 
-test('messages from other sources are ignored', () => {
+test('messages from other sources or origins are ignored, and replies target the hub origin', () => {
     const { keys, send } = bootBridge(MAP);
     send({ source: 'somewhere-else', kind: 'pose', posture: {}, events: ['jump'] });
     send('not even an object');
     assert.equal(keys.length, 0);
+
+    // In a browser: a correctly tagged message from another origin is still ignored.
+    const web = bootBridge(MAP, { origin: 'https://fitarcade.example' });
+    web.send({ source: 'fitarcade', kind: 'pose', posture: {}, events: ['jump'] }, 'https://evil.example');
+    assert.equal(web.keys.length, 0);
+    web.send({ source: 'fitarcade', kind: 'pose', posture: {}, events: ['jump'] }, 'https://fitarcade.example');
+    assert.equal(web.keys.filter(k => k[0] === 'down').length, 1);
+    web.win.MotionBridge.reportScore(5);
+    assert.equal(web.win.targets.at(-1), 'https://fitarcade.example');
 });
 
 test('the posture shim mirrors hub posture for games that read it directly', () => {

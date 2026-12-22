@@ -88,7 +88,7 @@
     // Tell the hub which move is expected NOW (drives the left demo box). Uncapped.
     function broadcast(say, text) {
         const mk = moveKey(say || text);
-        if (mk) { try { (window.parent || window).postMessage({ source: 'fitarcade-game', kind: 'expectMove', move: mk }, '*'); } catch (e) {} }
+        if (mk) { try { const o = (window.location && window.location.origin && window.location.origin !== 'null') ? window.location.origin : '*'; (window.parent || window).postMessage({ source: 'fitarcade-game', kind: 'expectMove', move: mk }, o); } catch (e) {} }
     }
 
     window.Coach = {

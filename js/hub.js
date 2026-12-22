@@ -56,6 +56,8 @@ function showExpectedMove(move) {
 
 // Games broadcast the currently-expected move; drive the demo + its label.
 window.addEventListener('message', (e) => {
+    // Same origin and active-iframe checks as MotionBus game messages.
+    if (typeof motionBus !== 'undefined' && !motionBus._isFromActiveGame(e)) return;
     const d = e.data;
     if (!d || d.source !== 'fitarcade-game' || d.kind !== 'expectMove') return;
     showExpectedMove(d.move);

@@ -20,7 +20,7 @@ var SCHEMAS = {
   Players: [
     'playerId', 'nickname', 'participantId', 'age', 'restHR', 'fitnessLevel',
     'xp', 'level', 'streak', 'storyUnlocked', 'storyCompleted', 'storyStarsJson', 'updatedAt',
-    'username', 'passHash', 'avatar', 'goal', 'achievementsJson'
+    'username', 'passHash', 'avatar', 'goal', 'achievementsJson', 'passSalt'
   ],
   Workouts: [
     'timestamp', 'playerId', 'nickname', 'participantId', 'mode', 'program',
@@ -135,6 +135,7 @@ function _handleMutation(item) {
   if (!item || typeof item !== 'object') return null;
   var action = String(item.action || '');
   if (action === 'signup') return _signupPlayer(item);
+  if (action === 'login_salt') return _getLoginSalt(item);
   if (action === 'login') return _loginPlayer(item);
   if (action === 'sync_profile') return _upsertPlayer(item);
   if (action === 'upsert_score') return _upsertScore(item);
@@ -157,8 +158,10 @@ function _cleanUsername(u) {
 function _signupPlayer(d) {
   var uname = _cleanUsername(d.username);
   var ph = String(d.passHash || '').trim().toLowerCase();
+  var ps = String(d.passSalt || '').trim().toLowerCase();
   if (uname.length < 3) throw new Error('Username must be at least 3 characters (letters, numbers, _).');
   if (!/^[a-f0-9]{64}$/.test(ph)) throw new Error('Invalid password hash.');
+  if (!/^[a-f0-9]{32}$/.test(ps)) throw new Error('Invalid password salt.');
 
   var sh = _getSheet('Players');
   var rows = sh.getDataRange().getValues();
@@ -188,10 +191,24 @@ function _signupPlayer(d) {
     ph,
     _safeStr(d.avatar || 'nova_arcane', 32),
     _safeStr(d.goal || 'Full-Body Fitness', 48),
-    _safeStr(d.achievementsJson || '{}', 800)
+    _safeStr(d.achievementsJson || '{}', 800),
+    ps
   ];
   sh.appendRow(newRow);
   return _readProfile(pid);
+}
+
+function _getLoginSalt(d) {
+  var uname = _cleanUsername(d.username);
+  if (!uname) throw new Error('Enter username.');
+  var sh = _getSheet('Players');
+  var rows = sh.getDataRange().getValues();
+  for (var r = 1; r < rows.length; r++) {
+    if (_cleanUsername(rows[r][13]) === uname) {
+      return { found: true, passSalt: String(rows[r][18] || '').trim().toLowerCase() };
+    }
+  }
+  throw new Error('No account found for @' + uname + '.');
 }
 
 function _loginPlayer(d) {
@@ -205,6 +222,13 @@ function _loginPlayer(d) {
     if (_cleanUsername(rows[r][13]) === uname) {
       if (String(rows[r][14] || '').trim().toLowerCase() !== ph) {
         throw new Error('Incorrect password for @' + uname + '.');
+      }
+      // Seamless migration of legacy pre-PBKDF2 rows on verified login
+      var newPh = String(d.newPassHash || '').trim().toLowerCase();
+      var newPs = String(d.newPassSalt || '').trim().toLowerCase();
+      if (!rows[r][18] && /^[a-f0-9]{64}$/.test(newPh) && /^[a-f0-9]{32}$/.test(newPs)) {
+        sh.getRange(r + 1, 15).setValue(newPh);
+        sh.getRange(r + 1, 19).setValue(newPs);
       }
       return _readProfile(String(rows[r][0]));
     }
@@ -243,7 +267,8 @@ function _upsertPlayer(d) {
     String(d.passHash || (existing && existing[14]) || '').trim().toLowerCase().slice(0, 64),
     _safeStr(d.avatar || (existing && existing[15]) || 'nova_arcane', 32),
     _safeStr(d.goal || (existing && existing[16]) || 'Full-Body Fitness', 48),
-    _safeStr(d.achievementsJson || (existing && existing[17]) || '{}', 800)
+    _safeStr(d.achievementsJson || (existing && existing[17]) || '{}', 800),
+    String(d.passSalt || (existing && existing[18]) || '').trim().toLowerCase().slice(0, 32)
   ];
 
   if (rowIdx > 0) sh.getRange(rowIdx, 1, 1, newRow.length).setValues([newRow]);

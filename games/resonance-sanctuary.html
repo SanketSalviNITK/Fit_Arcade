@@ -67,6 +67,34 @@
             color: #ffb800;
             border-color: rgba(255, 184, 0, 0.55);
         }
+        .study-badge {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            z-index: 12;
+            display: none;
+            align-items: center;
+            gap: 6px;
+            background: rgba(15, 23, 42, 0.92);
+            border: 1px solid #f59e0b;
+            border-radius: 6px;
+            padding: 4px 8px;
+            font-size: 10px;
+            color: #fde68a;
+            letter-spacing: 0.06em;
+        }
+        .study-badge.active { display: flex; }
+        .study-badge button {
+            background: rgba(245, 158, 11, 0.16);
+            color: #fde68a;
+            border: 1px solid rgba(245, 158, 11, 0.5);
+            border-radius: 4px;
+            padding: 2px 6px;
+            font-family: inherit;
+            font-size: 10px;
+            cursor: pointer;
+        }
+        .study-badge button:hover { background: #f59e0b; color: #070b14; }
     </style>
     <link rel="stylesheet" href="../css/game-frame.css">
     <script>
@@ -77,11 +105,17 @@
     <script src="../js/motion-bridge.js"></script>
     <script src="../js/hero-sprites.js"></script>
     <script src="../js/aum-analyzer.js"></script>
+    <script src="../js/study-logger.js"></script>
 </head>
 <body>
     <div class="stage-wrap">
         <div class="mic-bar">
             <button id="btn-mic" class="mic-btn" type="button">ENABLE MICROPHONE (AUM)</button>
+        </div>
+        <div id="study-badge" class="study-badge">
+            <span id="study-badge-text">STUDY LOGGING</span>
+            <button id="btn-study-sync" type="button" title="Log SYNC clap marker (M)">M: SYNC</button>
+            <button id="btn-study-save" type="button" title="Download CSV & spectra (L)">L: SAVE</button>
         </div>
         <canvas id="sanctuary-canvas" width="800" height="600"></canvas>
     </div>
@@ -136,10 +170,12 @@
         let currentBPM = 114;
         let targetHR = 85;
         let restHR = 65;
+        let latestBio = { bpm: 0, confidence: 0, targetHR: 85, restHR: 65 };
 
         if (window.MotionBridge) {
             window.MotionBridge.onPause((p) => { paused = !!p; });
             window.MotionBridge.onBio((bio) => {
+                latestBio = Object.assign({}, latestBio, bio || {});
                 if (bio.restHR) restHR = bio.restHR;
                 if (bio.targetHR) targetHR = bio.targetHR;
                 if (bio.bpm > 0 && bio.confidence >= 0.3) {
@@ -147,6 +183,90 @@
                     currentBPM = bio.bpm;
                 }
             });
+        }
+
+        // Latest FFT frame analysis (declared before Study B logger so START row can read it safely)
+        let lastAnalysis = { state: 'silent', level: 0, tonality: 0, centroidHz: 0, lowRatio: 0, midRatio: 0, highRatio: 0, vowelStage: null };
+
+        // ---- Optional Study B Frame & Spectra Logger (?study=<participantCode>) ----
+        const studyCfg = (typeof StudyLogger !== 'undefined')
+            ? StudyLogger.parseStudyParams(window.location.search)
+            : null;
+        const studyRows = studyCfg ? [StudyLogger.headerRow()] : null;
+        const studySpectra = studyCfg ? [] : null;
+        let studySaved = false;
+
+        function nowAbsMs() {
+            return (performance && typeof performance.timeOrigin === 'number')
+                ? (performance.timeOrigin + performance.now())
+                : Date.now();
+        }
+
+        function recordStudyRow(phaseOverride, bins) {
+            if (!studyCfg) return;
+            const tMs = nowAbsMs();
+            const inputMode = (micActive && analyser && !simAumHeld && !simNoiseHeld) ? 'mic' : 'practice';
+            const row = StudyLogger.formatRow({
+                t_ms: tMs,
+                phase: phaseOverride || breathPhase,
+                analysis: lastAnalysis,
+                ringCharge_s: ringChargeSec,
+                rings: chantsDone,
+                bpm_shown: currentBPM,
+                bio: Object.assign({}, latestBio, { targetHR, restHR }),
+                hr_live: hasLiveHR,
+                input: inputMode
+            });
+            studyRows.push(row);
+            if (bins && studySpectra) {
+                studySpectra.push(StudyLogger.formatSpectraRow(tMs, bins));
+            }
+            if (studyCfg.collector && phaseOverride && typeof fetch === 'function') {
+                fetch(studyCfg.collector, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ kind: 'sanctuary_event', study: studyCfg.participantCode, phase: phaseOverride, t_ms: tMs, row })
+                }).catch(() => {});
+            }
+        }
+
+        function triggerBlobDownload(filename, content, mime) {
+            const blob = new Blob([content], { type: mime || 'text/csv;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1500);
+        }
+
+        function downloadStudyLogs() {
+            if (!studyCfg || !studyRows) return;
+            studySaved = true;
+            const now = new Date();
+            const csvName = StudyLogger.buildFilename(studyCfg.participantCode, studyCfg.condition, '.csv', now);
+            triggerBlobDownload(csvName, studyRows.join('\n') + '\n', 'text/csv;charset=utf-8');
+            if (studySpectra && studySpectra.length > 0) {
+                const specHeader = `# sampleRate=${sampleRate},fftSize=${FFT_SIZE},smoothingTimeConstant=0.62,minDecibels=${analyser ? analyser.minDecibels : -100},maxDecibels=${analyser ? analyser.maxDecibels : -30}\n`;
+                const specName = StudyLogger.buildFilename(studyCfg.participantCode, studyCfg.condition, '_spectra.csv', now);
+                triggerBlobDownload(specName, specHeader + studySpectra.join('\n') + '\n', 'text/csv;charset=utf-8');
+            }
+        }
+
+        if (studyCfg) {
+            const badge = document.getElementById('study-badge');
+            const badgeText = document.getElementById('study-badge-text');
+            if (badge && badgeText) {
+                badgeText.innerText = `STUDY LOGGING ${studyCfg.participantCode}`;
+                badge.classList.add('active');
+            }
+            const btnSync = document.getElementById('btn-study-sync');
+            const btnSave = document.getElementById('btn-study-save');
+            if (btnSync) btnSync.addEventListener('click', () => recordStudyRow('SYNC', null));
+            if (btnSave) btnSave.addEventListener('click', downloadStudyLogs);
+            recordStudyRow('START', null);
         }
 
         // Scrolling power-trace history (for right-side stability graph)
@@ -196,6 +316,16 @@
 
         // ---- Keyboard Practice Controls ----
         window.addEventListener('keydown', (e) => {
+            if (studyCfg && e.code === 'KeyM') {
+                e.preventDefault();
+                recordStudyRow('SYNC', null);
+                return;
+            }
+            if (studyCfg && e.code === 'KeyL') {
+                e.preventDefault();
+                downloadStudyLogs();
+                return;
+            }
             if (victory && e.code === 'Space') {
                 e.preventDefault();
                 resetSession();
@@ -284,7 +414,6 @@
         }, 250);
 
         // Diagnostic handle for E2E verification
-        let lastAnalysis = { state: 'silent', level: 0, tonality: 0, centroidHz: 0, vowelStage: null };
         window.__sanctuaryDebug = () => ({
             chantsDone,
             breathPhase,
@@ -294,7 +423,10 @@
             victory,
             score,
             audioState: lastAnalysis.state,
-            vowelStage: lastAnalysis.vowelStage
+            vowelStage: lastAnalysis.vowelStage,
+            studyActive: !!studyCfg,
+            studyRowCount: studyRows ? studyRows.length : 0,
+            studySpectraCount: studySpectra ? studySpectra.length : 0
         });
         window.__sanctuarySetPhase = (ph) => { breathPhase = ph; phaseTime = 0; };
 
@@ -315,6 +447,7 @@
             }
 
             lastAnalysis = AumAnalyzer.analyzeFrame(activeBins, sampleRate, FFT_SIZE);
+            if (studyCfg) recordStudyRow(null, activeBins);
 
             // Record scrolling power trace at ~24 Hz
             traceAccum += dt;
@@ -402,6 +535,10 @@
             breathPhase = 'victory';
             score += 300;
             lockFlash = 1;
+            if (studyCfg) {
+                recordStudyRow('victory', null);
+                if (!studySaved) downloadStudyLogs();
+            }
             if (window.MotionBridge) {
                 window.MotionBridge.reportScore(score);
                 window.MotionBridge.reportVictory(score, { mode: 'sanctuary', chants: chantsDone, bpm: Math.round(currentBPM) });

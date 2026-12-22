@@ -138,7 +138,20 @@
         }
     }
 
+    // Origin of this game page, which is also the hub's origin (games are served from games/ on the
+    // same site). Used to validate incoming messages and as the postMessage target origin.
+    const HUB_ORIGIN = (window.location && window.location.origin) || null;
+    const PARENT = (window.parent && window.parent !== window) ? window.parent : null;
+
+    /** Accept a message only from the parent hub window and, in a browser, from the hub's origin. */
+    function fromHub(e) {
+        if (PARENT && e.source !== PARENT) return false;
+        if (HUB_ORIGIN && HUB_ORIGIN !== 'null' && e.origin !== HUB_ORIGIN) return false;
+        return true;
+    }
+
     window.addEventListener('message', (e) => {
+        if (!fromHub(e)) return;
         const d = e.data;
         if (!d || d.source !== 'fitarcade') return;
         if (d.kind === 'pose') {
@@ -167,7 +180,8 @@
 
     // ---- upward reporting API for games ----
     function postUp(msg) {
-        (window.parent || window).postMessage(Object.assign({ source: 'fitarcade-game' }, msg), '*');
+        const target = (HUB_ORIGIN && HUB_ORIGIN !== 'null') ? HUB_ORIGIN : '*';
+        (PARENT || window).postMessage(Object.assign({ source: 'fitarcade-game' }, msg), target);
     }
 
     window.MotionBridge = {

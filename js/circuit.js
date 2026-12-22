@@ -89,17 +89,13 @@ const CIRCUIT_PRESETS = {
     }
 };
 
-const ALL_CIRCUIT_STAGES = [
-    { file: 'games/jetpack-flappy.html',      exercise: 'ARM FLAPS & BLASTS',            target: 'Shoulders / Upper Back', phase: 'WARM-UP' },
-    { file: 'games/hoverboard-alley.html',    exercise: 'CONTINUOUS LEAN CARVES',        target: 'Obliques / Balance',     phase: 'WARM-UP' },
-    { file: 'games/industrial-rope.html',     exercise: 'LAT PULLS & HIGH KNEES',        target: 'Back / Biceps / Cardio', phase: 'WARM-UP' },
-    { file: 'games/rooftop-runner.html',      exercise: 'PARKOUR HIIT',                  target: 'Legs / Full Body',       phase: 'HIIT' },
-    { file: 'games/street-brawler.html',      exercise: '5-MOVE COMBAT',                 target: 'Upper Body / Core',      phase: 'HIIT' },
-    { file: 'games/wall-climber.html',        exercise: 'WALL LEAPS & GUARD BLOCKS',     target: 'Shoulders / Plyo',       phase: 'HIIT' },
-    { file: 'games/cyber-train.html',         exercise: 'SUPERMAN THRUSTS & SQUATS',     target: 'Chest / Core / Legs',    phase: 'HIIT' },
-    { file: 'games/mainframe-boss.html',      exercise: 'VEX-9 BOSS SHOWDOWN',           target: 'Full-Body Boss',         phase: 'HIIT' },
-    { file: 'games/resonance-sanctuary.html', exercise: 'rPPG HEART RATE & 5× AUM',      target: 'Autonomic Recovery',     phase: 'COOL-DOWN' }
-];
+const ALL_CIRCUIT_STAGES = (typeof GamesRegistry !== 'undefined')
+    ? GamesRegistry.toCircuitStages()
+    : [
+        { file: 'games/jetpack-flappy.html',      exercise: 'ARM FLAPS & BLASTS',        target: 'Shoulders / Upper Back', phase: 'WARM-UP' },
+        { file: 'games/rooftop-runner.html',      exercise: 'PARKOUR HIIT',              target: 'Legs / Full Body',       phase: 'HIIT' },
+        { file: 'games/resonance-sanctuary.html', exercise: 'rPPG HEART RATE & 5× AUM',  target: 'Autonomic Recovery',     phase: 'COOL-DOWN' }
+    ];
 
 function loadCustomStageFiles() {
     try {

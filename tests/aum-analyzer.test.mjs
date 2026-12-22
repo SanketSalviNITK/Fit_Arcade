@@ -65,3 +65,46 @@ test('flat broadband room noise (clap/fan) fails tonality check and classifies a
     const res = A.analyzeFrame(clap, 48000, 2048);
     assert.equal(res.state, 'interference');
 });
+
+test('AumAnalyzer enforces each individual decision boundary (peak, tonality, highRatio, low+mid, centroid, vowel cutoffs)', () => {
+    const A = loadAnalyzer();
+    const binHz = 48000 / 2048; // 23.4375 Hz/bin
+
+    // 1. Low peak (< 0.22 -> value 50/255 ≈ 0.196) fails peak gate even with clean low frequency
+    const lowPeak = new Uint8Array(1024);
+    lowPeak[Math.round(180 / binHz)] = 50;
+    lowPeak[Math.round(360 / binHz)] = 45;
+    const rPeak = A.analyzeFrame(lowPeak, 48000, 2048);
+    assert.equal(rPeak.state, 'interference');
+
+    // 2. High-band energy >= 22% fails highRatio gate
+    const highLeak = makeSpectrum([[180, 200], [2400, 120]], 0);
+    const rHigh = A.analyzeFrame(highLeak, 48000, 2048);
+    assert.ok(rHigh.highRatio >= 0.22);
+    assert.equal(rHigh.state, 'interference');
+
+    // 3. Gap band (1500..1800 Hz) drops low+mid share below 70% while keeping highRatio = 0
+    const gapBand = makeSpectrum([[1650, 220]], 0);
+    const rLowMid = A.analyzeFrame(gapBand, 48000, 2048);
+    assert.ok((rLowMid.lowRatio + rLowMid.midRatio) < 0.70);
+    assert.equal(rLowMid.state, 'interference');
+
+    // 4. Warm harmonic tone at 1420 Hz (inside mid band, low+mid = 1.0, high = 0) fails centroid <= 1350 Hz gate
+    const highCentroid = makeSpectrum([[1420, 220]], 0);
+    const rCent = A.analyzeFrame(highCentroid, 48000, 2048);
+    assert.ok(rCent.centroidHz > 1350);
+    assert.equal(rCent.state, 'interference');
+
+    // 5. Broad low-mid plateau fails tonality >= 0.25 gate while passing band ratios & centroid
+    const lowTone = new Uint8Array(1024);
+    for (let i = Math.floor(80 / binHz); i <= Math.ceil(1200 / binHz); i++) lowTone[i] = 90;
+    lowTone[Math.round(300 / binHz)] = 110;
+    const rTone = A.analyzeFrame(lowTone, 48000, 2048);
+    assert.ok(rTone.tonality < 0.25);
+    assert.equal(rTone.state, 'interference');
+
+    // 6. Vowel boundaries: <250 Hz -> MMM, 250..459 Hz -> OOO, >=460 Hz -> AAA
+    assert.equal(A.analyzeFrame(makeSpectrum([[210, 220]], 0), 48000, 2048).vowelStage, 'MMM');
+    assert.equal(A.analyzeFrame(makeSpectrum([[350, 220]], 0), 48000, 2048).vowelStage, 'OOO');
+    assert.equal(A.analyzeFrame(makeSpectrum([[520, 220]], 0), 48000, 2048).vowelStage, 'AAA');
+});

@@ -15,20 +15,12 @@
  * translates their existing signals into audio.
  */
 
-// Distinct chiptune theme per game. root = lead register (Hz); lead/bass are
-// semitone offsets from root; null = rest. wave: square|triangle|sawtooth.
-const GAME_MUSIC = {
-    'games/rooftop-runner.html':   { tempo: 150, root: 220.00, wave: 'square',   hat: true,  lead: [0, 3, 5, 7, 5, 3, 0, null, 0, 3, 5, 10, 7, 5, 3, null], bass: [0, null, 7, null] },
-    'games/wall-climber.html':     { tempo: 128, root: 261.63, wave: 'triangle', hat: false, lead: [0, 2, 4, 7, 4, 7, 9, 12], bass: [0, 0, 5, 5] },
-    'games/industrial-rope.html':  { tempo: 138, root: 196.00, wave: 'square',   hat: true,  lead: [0, 3, 7, 3, 5, 3, 0, null], bass: [0, null, 3, null] },
-    'games/street-brawler.html':   { tempo: 146, root: 233.08, wave: 'square',   hat: true,  lead: [0, 0, 3, 0, 5, 3, 0, -2], bass: [0, 0, 0, 3] },
-    'games/cyber-train.html':      { tempo: 130, root: 174.61, wave: 'sawtooth', hat: true,  lead: [0, 5, 0, 5, 7, 5, 3, 0], bass: [0, 0, 0, 0] },
-    'games/jetpack-flappy.html':   { tempo: 122, root: 293.66, wave: 'triangle', hat: false, lead: [0, 4, 7, 11, 7, 4, 0, null], bass: [0, 0, 5, 5] },
-    'games/hoverboard-alley.html': { tempo: 156, root: 220.00, wave: 'sawtooth', hat: true,  lead: [0, 7, 10, 7, 5, 3, 0, 3], bass: [0, 0, -2, -2] },
-    'games/mainframe-boss.html':   { tempo: 162, root: 164.81, wave: 'sawtooth', hat: true,  lead: [0, 0, 3, 7, 6, 3, 0, -2, 0, 7, 10, 12, 10, 7, 6, 3], bass: [0, 0, 0, 3, 0, 0, 5, 3] },
-    'games/resonance-sanctuary.html': { silent: true, tempo: 60 }
-};
-const DEFAULT_MUSIC = GAME_MUSIC['games/rooftop-runner.html'];
+// Distinct chiptune theme per game (derived from js/games-registry.js with fallback).
+const FALLBACK_MUSIC = { tempo: 150, root: 220.00, wave: 'square', hat: true, lead: [0, 3, 5, 7, 5, 3, 0, null, 0, 3, 5, 10, 7, 5, 3, null], bass: [0, null, 7, null] };
+const GAME_MUSIC = (typeof GamesRegistry !== 'undefined')
+    ? GamesRegistry.toMusicMap()
+    : { 'games/rooftop-runner.html': FALLBACK_MUSIC };
+const DEFAULT_MUSIC = GAME_MUSIC['games/rooftop-runner.html'] || FALLBACK_MUSIC;
 
 // Motion event -> SFX name (see RetroAudio.playSfx). Covers all 20 MotionBus events.
 const EVENT_SFX = {

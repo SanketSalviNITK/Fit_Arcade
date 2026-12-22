@@ -78,6 +78,26 @@ class MotionBus {
         this._prev = {};                  // previous-frame posture booleans (for edge detection)
         this._boundListener = (results, posture) => this._onPose(results, posture);
         this._boundMessage = (e) => this._onGameMessage(e);
+        // Origin the hub and its game iframes are served from. Messages are only sent to,
+        // and accepted from, this origin. null when there is no browser location (unit tests).
+        this.allowedOrigin = (typeof location !== 'undefined' && location && location.origin) || null;
+    }
+
+    /** postMessage target origin: our own origin, or '*' only for file:// pages (origin "null"). */
+    _targetOrigin() {
+        return (this.allowedOrigin && this.allowedOrigin !== 'null') ? this.allowedOrigin : '*';
+    }
+
+    /**
+     * True only for messages that come from the active game iframe's window and, in a browser,
+     * from the hub's own origin. The 'fitarcade-game' tag alone is not trusted, because any page
+     * can write it into a message.
+     */
+    _isFromActiveGame(e) {
+        const frameWin = this.targetFrame && this.targetFrame.contentWindow;
+        if (!e || !frameWin || e.source !== frameWin) return false;
+        if (this.allowedOrigin && this.allowedOrigin !== 'null' && e.origin !== this.allowedOrigin) return false;
+        return true;
     }
 
     /** Begin subscribing to the shared PoseDetector and listening for game messages. */
@@ -128,7 +148,7 @@ class MotionBus {
 
     _postToGame(msg) {
         const win = this.targetFrame && this.targetFrame.contentWindow;
-        if (win) win.postMessage(Object.assign({ source: 'fitarcade' }, msg), '*');
+        if (win) win.postMessage(Object.assign({ source: 'fitarcade' }, msg), this._targetOrigin());
     }
 
     // ---- core per-frame processing ----
@@ -164,6 +184,7 @@ class MotionBus {
     }
 
     _onGameMessage(e) {
+        if (!this._isFromActiveGame(e)) return;
         const d = e.data;
         if (!d || d.source !== 'fitarcade-game') return;
         switch (d.kind) {
@@ -204,7 +225,7 @@ class MotionBus {
      */
     debugFire(eventName, holdMs = 0) {
         this._emit(eventName, {});
-        if (this.repEvents.has(eventName)) {
+        if (this.repEvents.has(eventName) && this.isMoveActive(eventName)) {
             this.reps++;
             this._emit('rep', { event: eventName, reps: this.reps });
             this._emit('reps', this.reps);

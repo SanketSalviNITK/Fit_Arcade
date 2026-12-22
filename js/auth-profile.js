@@ -1,11 +1,14 @@
 /**
- * AuthProfile — Salted SHA-256 Sign Up, Log In & Personalized Player Profile
- * powered by Google Sheets (Apps Script `signup` / `login` / `sync_profile`),
+ * AuthProfile — Web Crypto PBKDF2-SHA-256 Sign Up, Log In & Personalized Player Profile
+ * powered by Google Sheets (Apps Script `signup` / `login_salt` / `login` / `sync_profile`),
  * with graceful local-device account vault fallback when Sheets is not connected yet.
  */
 (function (root) {
     const SESSION_KEY = 'fitarcade.authSession';
     const LOCAL_ACCOUNTS_KEY = 'fitarcade.localAccounts';
+    const PBKDF2_ITERATIONS = 100000;
+    const PBKDF2_ALGO = 'pbkdf2-sha256-100000';
+    const SALT_BYTES = 16;
 
     const AVATARS = [
         { id: 'nova_arcane', label: 'Arcane Nova',   img: 'assets/story/cinematic/portrait_nova_arcane.jpg' },
@@ -32,24 +35,64 @@
         return AVATARS.find((a) => a.id === id) || AVATARS[0];
     }
 
-    async function hashPassword(username, password) {
+    function bytesToHex(bytes) {
+        return Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    function hexToBytes(hex) {
+        const clean = String(hex || '').trim().toLowerCase();
+        if (!/^[a-f0-9]+$/.test(clean) || clean.length % 2 !== 0) {
+            throw new Error('Invalid hex salt.');
+        }
+        const out = new Uint8Array(clean.length / 2);
+        for (let i = 0; i < out.length; i++) {
+            out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+        }
+        return out;
+    }
+
+    function _requireWebCrypto() {
+        const c = (typeof crypto !== 'undefined') ? crypto : null;
+        if (!c || !c.subtle || typeof c.getRandomValues !== 'function') {
+            throw new Error('Secure credential hashing requires HTTPS or localhost (Web Crypto API unavailable).');
+        }
+        return c;
+    }
+
+    function generateSalt() {
+        const c = _requireWebCrypto();
+        const bytes = new Uint8Array(SALT_BYTES);
+        c.getRandomValues(bytes);
+        return bytesToHex(bytes);
+    }
+
+    async function hashPassword(username, password, saltHex) {
+        const c = _requireWebCrypto();
+        const salt = saltHex ? String(saltHex).trim().toLowerCase() : generateSalt();
+        const saltBytes = hexToBytes(salt);
+        const enc = new TextEncoder();
+        const keyMat = await c.subtle.importKey(
+            'raw',
+            enc.encode(String(password || '')),
+            { name: 'PBKDF2' },
+            false,
+            ['deriveBits']
+        );
+        const bits = await c.subtle.deriveBits(
+            { name: 'PBKDF2', hash: 'SHA-256', salt: saltBytes, iterations: PBKDF2_ITERATIONS },
+            keyMat,
+            256
+        );
+        return { hash: bytesToHex(new Uint8Array(bits)), salt, algo: PBKDF2_ALGO };
+    }
+
+    // Legacy single-round SHA-256 verifier used ONLY to migrate pre-v2.0 accounts on next login.
+    async function _legacyHashPassword(username, password) {
+        const c = _requireWebCrypto();
         const uname = cleanUsername(username);
         const raw = `fitarcade-v1:${uname}:${String(password || '')}`;
-        const subtle = (typeof crypto !== 'undefined' && crypto.subtle) ? crypto.subtle : null;
-        if (subtle) {
-            const bytes = new TextEncoder().encode(raw);
-            const buf = await subtle.digest('SHA-256', bytes);
-            return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
-        }
-        // Pure-JS fallback (only for non-HTTPS file:// contexts lacking crypto.subtle)
-        let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
-        for (let i = 0; i < raw.length; i++) {
-            const ch = raw.charCodeAt(i);
-            h1 = Math.imul(h1 ^ ch, 2654435761);
-            h2 = Math.imul(h2 ^ ch, 1597334677);
-        }
-        const hex = ((h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0')).repeat(4);
-        return hex.slice(0, 64);
+        const buf = await c.subtle.digest('SHA-256', new TextEncoder().encode(raw));
+        return bytesToHex(new Uint8Array(buf));
     }
 
     function getSession(storage) {
@@ -137,8 +180,11 @@
     const AuthProfile = {
         AVATARS,
         GOALS,
+        PBKDF2_ITERATIONS,
+        PBKDF2_ALGO,
         cleanUsername,
         getAvatarSpec,
+        generateSalt,
         hashPassword,
         getSession,
 
@@ -149,7 +195,14 @@
             if (uname.length < 3) return { ok: false, error: 'Username must be at least 3 characters (letters, numbers, _).' };
             if (password.length < 4) return { ok: false, error: 'Password / PIN must be at least 4 characters.' };
 
-            const passHash = await hashPassword(uname, password);
+            let derived;
+            try {
+                derived = await hashPassword(uname, password);
+            } catch (err) {
+                return { ok: false, error: err && err.message ? err.message : 'Web Crypto unavailable.' };
+            }
+            const passHash = derived.hash;
+            const passSalt = derived.salt;
             const nickname = String((fields && fields.nickname) || uname).trim().slice(0, 32) || uname;
             const avatar = getAvatarSpec(fields && fields.avatar).id;
             const goal = GOALS.includes(fields && fields.goal) ? fields.goal : GOALS[0];
@@ -162,6 +215,7 @@
                 playerId: baseCfg.playerId,
                 username: uname,
                 passHash,
+                passSalt,
                 nickname,
                 avatar,
                 goal,
@@ -186,6 +240,8 @@
                     playerId: payload.playerId,
                     username: uname,
                     passHash,
+                    passSalt,
+                    passAlgo: PBKDF2_ALGO,
                     nickname,
                     avatar,
                     goal,
@@ -207,11 +263,28 @@
             const ls = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
             const uname = cleanUsername(username);
             if (uname.length < 3 || !password) return { ok: false, error: 'Enter your username and password/PIN.' };
-            const passHash = await hashPassword(uname, password);
+
+            try { _requireWebCrypto(); } catch (err) {
+                return { ok: false, error: err && err.message ? err.message : 'Web Crypto unavailable.' };
+            }
 
             if (typeof SheetsBackend !== 'undefined' && SheetsBackend.isConfigured(ls)) {
                 try {
-                    const r = await SheetsBackend._postPayload({ action: 'login', username: uname, passHash }, ls);
+                    const saltRes = await SheetsBackend._postPayload({ action: 'login_salt', username: uname }, ls);
+                    const saltInfo = saltRes && saltRes.data && saltRes.data.result;
+                    const remoteSalt = (saltInfo && saltInfo.passSalt) ? String(saltInfo.passSalt).trim().toLowerCase() : '';
+                    const loginReq = { action: 'login', username: uname };
+                    if (remoteSalt) {
+                        const d = await hashPassword(uname, password, remoteSalt);
+                        loginReq.passHash = d.hash;
+                    } else {
+                        // Legacy Sheets account without random salt: verify legacy SHA-256 and upgrade in one round-trip.
+                        loginReq.passHash = await _legacyHashPassword(uname, password);
+                        const upgraded = await hashPassword(uname, password);
+                        loginReq.newPassHash = upgraded.hash;
+                        loginReq.newPassSalt = upgraded.salt;
+                    }
+                    const r = await SheetsBackend._postPayload(loginReq, ls);
                     const remote = r.data && r.data.result;
                     if (!remote || !remote.profile) return { ok: false, error: 'Invalid login response from Google Sheets.' };
                     const rp = remote.profile;
@@ -237,7 +310,25 @@
             const accounts = loadLocalAccounts(ls);
             const acc = accounts[uname];
             if (!acc) return { ok: false, error: `No local account found for @${uname}. Create an account or connect Google Sheets in Settings.` };
-            if (acc.passHash !== passHash) return { ok: false, error: `Incorrect password for @${uname}.` };
+
+            let verified = false;
+            if (acc.passSalt && acc.passAlgo === PBKDF2_ALGO) {
+                const d = await hashPassword(uname, password, acc.passSalt);
+                verified = (acc.passHash === d.hash);
+            } else {
+                // Legacy local account migration on valid password
+                const leg = await _legacyHashPassword(uname, password);
+                if (acc.passHash === leg) {
+                    verified = true;
+                    const upgraded = await hashPassword(uname, password);
+                    acc.passHash = upgraded.hash;
+                    acc.passSalt = upgraded.salt;
+                    acc.passAlgo = PBKDF2_ALGO;
+                    accounts[uname] = acc;
+                    saveLocalAccounts(accounts, ls);
+                }
+            }
+            if (!verified) return { ok: false, error: `Incorrect password for @${uname}.` };
 
             const session = {
                 signedIn: true,

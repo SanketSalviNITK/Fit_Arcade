@@ -26,10 +26,9 @@ npm test        # unit tests (Node >= 22, no camera needed)
 5. Open a pull request describing the change and how you tested it.
 
 ## Adding a game
-Games stay unmodified keyboard games; they only declare a key mapping. See
-[docs/adding-a-game.md](docs/adding-a-game.md).
+Games stay unmodified keyboard games; they only declare a key mapping. Start from
+`games/_template.html` and follow [docs/adding-a-game.md](docs/adding-a-game.md). The only
+changes outside your game file are the registration entries listed in step 4 of that guide.
 
 ## Code of conduct
-This project follows the [Contributor Covenant, version 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/).
-Be respectful and constructive. Report unacceptable behaviour by opening an issue or
-contacting the maintainer through GitHub.
+This project follows the Contributor Covenant, version 2.1; see [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).

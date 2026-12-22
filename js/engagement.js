@@ -131,18 +131,20 @@
             .filter(([, sc]) => Number(sc) > 0)
             .sort((a, b) => Number(b[1]) - Number(a[1]));
 
-        // Full-body muscle-group coverage distribution derived from played stages & sessions
-        const MUSCLE_MAP = {
-            'games/jetpack-flappy.html':      'Shoulders & Back',
-            'games/industrial-rope.html':     'Shoulders & Back',
-            'games/wall-climber.html':        'Shoulders & Back',
-            'games/rooftop-runner.html':      'Legs & Parkour',
-            'games/hoverboard-alley.html':    'Core & Obliques',
-            'games/cyber-train.html':         'Chest & Core',
-            'games/street-brawler.html':      'Chest & Core',
-            'games/mainframe-boss.html':      'Full-Body Boss',
-            'games/resonance-sanctuary.html': 'Breath & Recovery'
-        };
+        // Full-body muscle-group coverage distribution derived from js/games-registry.js
+        const MUSCLE_MAP = (typeof GamesRegistry !== 'undefined')
+            ? GamesRegistry.toMuscleMap()
+            : {
+                'games/jetpack-flappy.html':      'Shoulders & Back',
+                'games/industrial-rope.html':     'Shoulders & Back',
+                'games/wall-climber.html':        'Shoulders & Back',
+                'games/rooftop-runner.html':      'Legs & Parkour',
+                'games/hoverboard-alley.html':    'Core & Obliques',
+                'games/cyber-train.html':         'Chest & Core',
+                'games/street-brawler.html':      'Chest & Core',
+                'games/mainframe-boss.html':      'Full-Body Boss',
+                'games/resonance-sanctuary.html': 'Breath & Recovery'
+            };
         const BUCKET_COLORS = {
             'Shoulders & Back':  '#00e5ff',
             'Legs & Parkour':    '#ffb800',

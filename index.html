@@ -1000,10 +1000,27 @@
                             <select id="signup-goal" class="neon-number select-field full"></select>
                         </label>
                     </div>
-                    <label class="auth-field">
-                        <span>RESEARCH PARTICIPANT ID <span class="muted">(optional — lab studies)</span></span>
-                        <input id="signup-partid" type="text" class="neon-number full" placeholder="e.g. P01">
-                    </label>
+                    <div class="research-optin-card">
+                        <label class="research-optin-toggle">
+                            <input id="signup-research-optin" type="checkbox" onchange="toggleSignupResearchConsent()">
+                            <span><strong>Join Open Research Study</strong> <span class="muted">(optional · voluntary · auto-assigns <code>PUB-xxxx</code> ID)</span></span>
+                        </label>
+                        <div id="signup-consent-box" class="research-consent-box" style="display: none;">
+                            <ul class="research-consent-bullets">
+                                <li><strong>100% On-Device Privacy:</strong> Webcam video &amp; mic audio never leave your browser.</li>
+                                <li><strong>What's Logged:</strong> Pseudonymous ID (<code>PUB-xxxx</code> or assigned Study ID), reps, estimated HR, game scores &amp; 1–5★ ratings.</li>
+                                <li><strong>Voluntary:</strong> You may opt out or withdraw anytime in Profile settings.</li>
+                            </ul>
+                            <label class="research-consent-check">
+                                <input id="signup-consent-check" type="checkbox">
+                                <span>I confirm I am 18+ (or have guardian consent) and voluntarily consent to pseudonymous research telemetry.</span>
+                            </label>
+                            <label class="auth-field" style="margin-top:0.45rem">
+                                <span>ASSIGNED STUDY ID <span class="muted">(optional — e.g. P01; leave blank for auto PUB-xxxx)</span></span>
+                                <input id="signup-partid" type="text" class="neon-number full" placeholder="Leave blank for auto PUB-xxxx (or enter P01)">
+                            </label>
+                        </div>
+                    </div>
                     <div class="auth-field">
                         <span>CHOOSE AVATAR</span>
                         <div id="signup-avatar-grid" class="avatar-picker-grid"></div>
@@ -1013,7 +1030,7 @@
 
                 <div id="auth-error-msg" class="sheets-status-msg" style="display: none;"></div>
                 <div class="auth-guest-row">
-                    <span class="muted">Passphrases are SHA-256 salted before leaving your browser.</span>
+                    <span class="muted">Passphrases are PBKDF2-SHA-256 salted (100k iterations) before leaving your browser.</span>
                     <button type="button" class="btn-ghost" onclick="closeProfileModal()">CONTINUE AS GUEST</button>
                 </div>
             </div>
@@ -1050,10 +1067,22 @@
                             <select id="edit-prof-goal" class="neon-number select-field full"></select>
                         </label>
                     </div>
-                    <label class="auth-field">
-                        <span>PARTICIPANT ID <span class="muted">(optional)</span></span>
-                        <input id="edit-prof-partid" type="text" class="neon-number full" maxlength="48">
-                    </label>
+                    <div class="research-optin-card">
+                        <label class="research-optin-toggle">
+                            <input id="edit-research-optin" type="checkbox" onchange="toggleEditResearchConsent()">
+                            <span><strong>Open Research Telemetry Opt-In</strong> <span class="muted">(voluntary · withdraw anytime)</span></span>
+                        </label>
+                        <div id="edit-consent-box" class="research-consent-box" style="display: none;">
+                            <label class="research-consent-check">
+                                <input id="edit-consent-check" type="checkbox">
+                                <span>I am 18+ (or have guardian consent) and consent to pseudonymous workout &amp; rating telemetry (zero video/audio uploaded).</span>
+                            </label>
+                            <label class="auth-field" style="margin-top:0.45rem">
+                                <span>PARTICIPANT ID <span class="muted">(auto PUB-xxxx if blank, or enter lab ID e.g. P01)</span></span>
+                                <input id="edit-prof-partid" type="text" class="neon-number full" maxlength="48" placeholder="Auto PUB-xxxx or P01">
+                            </label>
+                        </div>
+                    </div>
                     <div class="auth-field">
                         <span>AVATAR</span>
                         <div id="edit-avatar-grid" class="avatar-picker-grid"></div>
@@ -1331,6 +1360,7 @@
                             <button type="button" class="arcade-filter-btn active" data-people-filter="all" onclick="CreatorStudioUI.setPeopleFilter('all')">ALL</button>
                             <button type="button" class="arcade-filter-btn" data-people-filter="developer" onclick="CreatorStudioUI.setPeopleFilter('developer')">DEVELOPERS</button>
                             <button type="button" class="arcade-filter-btn" data-people-filter="study_a" onclick="CreatorStudioUI.setPeopleFilter('study_a')">STUDY A</button>
+                            <button type="button" class="arcade-filter-btn" data-people-filter="open_research" onclick="CreatorStudioUI.setPeopleFilter('open_research')">OPEN RESEARCH</button>
                         </div>
                         <button type="button" class="btn-ghost compact-btn accent-emerald" onclick="CreatorStudioUI.exportPeopleCSV()">EXPORT PEOPLE CSV</button>
                     </div>

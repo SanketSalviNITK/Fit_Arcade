@@ -142,7 +142,8 @@
             username: (auth && auth.username) || '',
             avatar: (auth && auth.avatar) || 'nova_arcane',
             goal: (auth && auth.goal) || 'Full-Body Fitness',
-            achievementsJson: JSON.stringify(ach || {})
+            achievementsJson: JSON.stringify(ach || {}),
+            consentAcceptedAt: (auth && auth.consentAcceptedAt) || ''
         };
     }
 

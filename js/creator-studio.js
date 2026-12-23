@@ -629,13 +629,15 @@ ${mapLines}
             const ds = devSubs[u] || { submitted: 0, approved: 0, plays: 0 };
             const roles = [];
             if (ds.submitted > 0) roles.push('developer');
-            if (acc.participantId) roles.push('study_a');
+            if (/^PUB-/i.test(String(acc.participantId || '').trim())) roles.push('open_research');
+            else if (acc.participantId) roles.push('study_a');
             if (!roles.length) roles.push('player');
             peopleMap[u] = {
                 playerId: acc.playerId || u,
                 username: u,
                 nickname: acc.nickname || u,
                 participantId: acc.participantId || '',
+                consentAcceptedAt: acc.consentAcceptedAt || '',
                 roles,
                 xp: Number(progress.xp) || 0,
                 level: Number(progress.level) || 1,
@@ -718,6 +720,7 @@ ${mapLines}
                 totalUsers: people.length,
                 developers: people.filter((p) => p.roles.includes('developer')).length,
                 studyAParticipants: people.filter((p) => p.roles.includes('study_a')).length,
+                openResearchParticipants: people.filter((p) => p.roles.includes('open_research')).length,
                 totalSessions: (history || []).length,
                 totalReps: localReps,
                 totalRatings,
@@ -731,7 +734,7 @@ ${mapLines}
     }
 
     function adminPeopleToCSV(people) {
-        const cols = ['username', 'nickname', 'participantId', 'roles', 'sessions', 'reps', 'kcal', 'avgHR', 'peakHR', 'level', 'xp', 'streak', 'gamesSubmitted', 'gamesApproved', 'developerPlays'];
+        const cols = ['username', 'nickname', 'participantId', 'consentAcceptedAt', 'roles', 'sessions', 'reps', 'kcal', 'avgHR', 'peakHR', 'level', 'xp', 'streak', 'gamesSubmitted', 'gamesApproved', 'developerPlays'];
         const rows = [cols.join(',')];
         for (const p of (people || [])) {
             rows.push(cols.map((c) => {

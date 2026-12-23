@@ -538,10 +538,11 @@
         const rows = (people || []).filter((p) => {
             if (_peopleFilter === 'developer') return (p.roles || []).includes('developer');
             if (_peopleFilter === 'study_a') return (p.roles || []).includes('study_a');
+            if (_peopleFilter === 'open_research') return (p.roles || []).includes('open_research');
             return true;
         });
         if (!rows.length) {
-            host.innerHTML = '<div class="cs-empty-note">No matching developers or Study A participants recorded yet.</div>';
+            host.innerHTML = '<div class="cs-empty-note">No matching individuals recorded yet.</div>';
             return;
         }
         host.innerHTML = `
@@ -549,7 +550,7 @@
                 <thead>
                     <tr>
                         <th>Individual</th>
-                        <th>Study ID</th>
+                        <th>Study ID / Consent</th>
                         <th>Role</th>
                         <th>Sessions</th>
                         <th>Reps / Kcal</th>
@@ -560,12 +561,16 @@
                 </thead>
                 <tbody>
                     ${rows.map((p) => {
-                        const badges = (p.roles || []).map((r) => `<span class="cs-role-pill ${r}">${r === 'study_a' ? 'STUDY A' : r.toUpperCase()}</span>`).join(' ');
+                        const badges = (p.roles || []).map((r) => {
+                            const lbl = r === 'study_a' ? 'STUDY A' : (r === 'open_research' ? 'OPEN RESEARCH' : r.toUpperCase());
+                            return `<span class="cs-role-pill ${r}">${lbl}</span>`;
+                        }).join(' ');
                         const hr = p.avgHR > 0 ? `${p.avgHR} / ${p.peakHR || p.avgHR}` : '--';
+                        const consentMark = p.consentAcceptedAt ? ` <span title="Consent recorded ${String(p.consentAcceptedAt).slice(0, 10)}" style="color:var(--accent-emerald)">✓</span>` : '';
                         return `
                             <tr>
                                 <td><strong>${_esc(p.nickname)}</strong><br><small>@${_esc(p.username || p.playerId)}</small></td>
-                                <td><code>${_esc(p.participantId || '—')}</code></td>
+                                <td><code>${_esc(p.participantId || '—')}</code>${consentMark}</td>
                                 <td>${badges}</td>
                                 <td>${p.sessions || 0}</td>
                                 <td>${p.reps || 0} / ${p.kcal || 0}</td>
@@ -587,7 +592,7 @@
             kpiHost.innerHTML = `
                 <div class="cs-kpi-card"><span>TOTAL USERS</span><strong>${s.totalUsers || 0}</strong></div>
                 <div class="cs-kpi-card"><span>DEVELOPERS</span><strong>${s.developers || 0}</strong></div>
-                <div class="cs-kpi-card"><span>STUDY A COHORT</span><strong>${s.studyAParticipants || 0}</strong></div>
+                <div class="cs-kpi-card"><span>STUDY A / OPEN</span><strong>${s.studyAParticipants || 0} / ${s.openResearchParticipants || 0}</strong></div>
                 <div class="cs-kpi-card"><span>SESSIONS / REPS</span><strong>${s.totalSessions || 0} / ${s.totalReps || 0}</strong></div>
                 <div class="cs-kpi-card"><span>OVERALL AVG ★</span><strong>${s.totalRatings > 0 ? s.overallAvgRating.toFixed(1) + '★' : '--'}</strong></div>
                 <div class="cs-kpi-card"><span>HANDS-FREE RATED</span><strong>${s.totalRatings > 0 ? s.handsFreeRatingPct + '%' : '--'}</strong></div>

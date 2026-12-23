@@ -86,7 +86,8 @@ test('CreatorStudio end-to-end local submit -> admin approve -> plays -> 1-5 sta
 test('CreatorStudio getAdminOverview aggregates developers, Study A participants, hands-free rating %, and CSV exports', async () => {
     const ls = makeLS();
     ls.setItem('fitarcade.localAccounts', JSON.stringify({
-        dev_p03: { playerId: 'FA-P03', username: 'dev_p03', nickname: 'Priya', participantId: 'P03', createdAt: '2026-12-22T00:00:00Z' }
+        dev_p03: { playerId: 'FA-P03', username: 'dev_p03', nickname: 'Priya', participantId: 'P03', createdAt: '2026-12-22T00:00:00Z' },
+        vol_pub: { playerId: 'FA-PUB1', username: 'vol_pub', nickname: 'Rohan', participantId: 'PUB-8K4M2P', consentAcceptedAt: '2026-12-22T12:00:00Z', createdAt: '2026-12-22T12:00:00Z' }
     }));
     const { get } = loadScripts(['js/games-registry.js', 'js/creator-studio.js'], { localStorage: ls });
     const CS = get('CreatorStudio');
@@ -105,14 +106,19 @@ test('CreatorStudio getAdminOverview aggregates developers, Study A participants
     const ov = await CS.getAdminOverview('', ls);
     assert.equal(ov.summary.developers, 1);
     assert.equal(ov.summary.studyAParticipants, 1);
+    assert.equal(ov.summary.openResearchParticipants, 1);
     assert.equal(ov.summary.totalRatings, 2);
     assert.equal(ov.summary.overallAvgRating, 4.5);
     assert.equal(ov.summary.handsFreeRatingPct, 100);
-    assert.equal(ov.people[0].participantId, 'P03');
-    assert.ok(ov.people[0].roles.includes('developer') && ov.people[0].roles.includes('study_a'));
+    const p03 = ov.people.find((p) => p.username === 'dev_p03');
+    const pub = ov.people.find((p) => p.username === 'vol_pub');
+    assert.equal(p03.participantId, 'P03');
+    assert.ok(p03.roles.includes('developer') && p03.roles.includes('study_a'));
+    assert.ok(pub.roles.includes('open_research') && !pub.roles.includes('study_a'));
+    assert.equal(pub.consentAcceptedAt, '2026-12-22T12:00:00Z');
 
     const pCsv = CS.adminPeopleToCSV(ov.people);
     const gCsv = CS.adminGamesToCSV(ov.games);
-    assert.ok(pCsv.includes('dev_p03') && pCsv.includes('P03'));
+    assert.ok(pCsv.includes('dev_p03') && pCsv.includes('P03') && pCsv.includes('PUB-8K4M2P') && pCsv.includes('consentAcceptedAt'));
     assert.ok(gCsv.includes('Study A Dash') && gCsv.includes('ROOFTOP RUNNER'));
 });

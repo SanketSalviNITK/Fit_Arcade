@@ -1211,6 +1211,11 @@ function openProfileModal(defaultTab) {
         if (signedView) signedView.style.display = 'none';
         populateGoalSelect('signup-goal', AuthProfile.GOALS[0]);
         renderAvatarGrid('signup-avatar-grid', _selectedSignupAvatar, 'pickSignupAvatar');
+        const suOpt = document.getElementById('signup-research-optin');
+        const suCons = document.getElementById('signup-consent-check');
+        if (suOpt) suOpt.checked = false;
+        if (suCons) suCons.checked = false;
+        toggleSignupResearchConsent();
         const badge = document.getElementById('auth-backend-badge');
         const sheetsOn = typeof SheetsBackend !== 'undefined' && SheetsBackend.isConfigured();
         if (badge) {
@@ -1245,7 +1250,10 @@ function renderSignedProfileView(sess) {
     set('prof-handle', '@' + sess.username);
     set('prof-goal-pill', sess.goal || 'Full-Body Fitness');
     set('prof-sync-pill', sess.mode === 'sheets' ? 'GOOGLE SHEETS SYNC ✓' : 'LOCAL ACCOUNT');
-    set('prof-id-line', `SYNC ID: ${sess.playerId}${sess.participantId ? ' · STUDY ID: ' + sess.participantId : ''}`);
+    const cohortTag = sess.participantId
+        ? (AuthProfile.isOpenResearchId(sess.participantId) ? 'OPEN RESEARCH: ' : 'STUDY ID: ') + sess.participantId + (sess.consentAcceptedAt ? ' ✓' : '')
+        : '';
+    set('prof-id-line', `SYNC ID: ${sess.playerId}${cohortTag ? ' · ' + cohortTag : ''}`);
 
     const strip = document.getElementById('prof-stats-strip');
     if (strip) {
@@ -1260,8 +1268,14 @@ function renderSignedProfileView(sess) {
 
     const nickIn = document.getElementById('edit-prof-nick');
     const partIn = document.getElementById('edit-prof-partid');
+    const editOpt = document.getElementById('edit-research-optin');
+    const editCons = document.getElementById('edit-consent-check');
     if (nickIn) nickIn.value = sess.nickname || '';
     if (partIn) partIn.value = sess.participantId || '';
+    const isOpted = !!(sess.consentAcceptedAt || sess.participantId);
+    if (editOpt) editOpt.checked = isOpted;
+    if (editCons) editCons.checked = !!sess.consentAcceptedAt;
+    toggleEditResearchConsent();
     populateGoalSelect('edit-prof-goal', sess.goal);
     _selectedEditAvatar = sess.avatar || 'nova_arcane';
     renderAvatarGrid('edit-avatar-grid', _selectedEditAvatar, 'pickEditAvatar');
@@ -1305,28 +1319,49 @@ async function handleAuthLogin(e) {
     openProfileModal();
 }
 
+function toggleSignupResearchConsent() {
+    const opt = document.getElementById('signup-research-optin');
+    const box = document.getElementById('signup-consent-box');
+    if (box) box.style.display = (opt && opt.checked) ? 'block' : 'none';
+}
+
+function toggleEditResearchConsent() {
+    const opt = document.getElementById('edit-research-optin');
+    const box = document.getElementById('edit-consent-box');
+    if (box) box.style.display = (opt && opt.checked) ? 'block' : 'none';
+}
+
 async function handleAuthSignup(e) {
     e.preventDefault();
+    const researchOptIn = !!document.getElementById('signup-research-optin')?.checked;
+    const consentAccepted = !!document.getElementById('signup-consent-check')?.checked;
     const res = await AuthProfile.signUp({
         username: document.getElementById('signup-username')?.value || '',
         nickname: document.getElementById('signup-nickname')?.value || '',
         password: document.getElementById('signup-password')?.value || '',
         goal: document.getElementById('signup-goal')?.value || '',
-        participantId: document.getElementById('signup-partid')?.value || '',
+        participantId: researchOptIn ? (document.getElementById('signup-partid')?.value || '') : '',
+        researchOptIn,
+        consentAccepted,
         avatar: _selectedSignupAvatar
     });
     if (!res.ok) { showAuthError(res.error); return; }
     renderProfileHeader();
     if (typeof renderSheetsStatus === 'function') renderSheetsStatus();
-    if (typeof Engagement !== 'undefined') Engagement.showToast(`Account Created!`, `Welcome to FIT-ARCADE, ${res.session.nickname}`, '⚡');
+    const researchNote = res.session.participantId ? ` (${res.session.participantId})` : '';
+    if (typeof Engagement !== 'undefined') Engagement.showToast(`Account Created!`, `Welcome to FIT-ARCADE, ${res.session.nickname}${researchNote}`, '⚡');
     openProfileModal();
 }
 
 async function saveProfileEdits() {
+    const researchOptIn = !!document.getElementById('edit-research-optin')?.checked;
+    const consentAccepted = !!document.getElementById('edit-consent-check')?.checked;
     const res = await AuthProfile.updateProfile({
         nickname: document.getElementById('edit-prof-nick')?.value || '',
         goal: document.getElementById('edit-prof-goal')?.value || '',
-        participantId: document.getElementById('edit-prof-partid')?.value || '',
+        participantId: researchOptIn ? (document.getElementById('edit-prof-partid')?.value || '') : '',
+        researchOptIn,
+        consentAccepted,
         avatar: _selectedEditAvatar
     });
     const msg = document.getElementById('prof-save-msg');

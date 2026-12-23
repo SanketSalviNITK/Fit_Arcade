@@ -171,3 +171,39 @@ test('all AuthProfile AVATARS point to existing portrait images on disk', () => 
         assert.match(av.img, /\.jpg$/i, `Avatar ${av.id} should be a crisp portrait JPEG`);
     }
 });
+
+test('Open Research opt-in requires informed consent, auto-assigns PUB-xxxx ID, enables telemetry, and supports withdrawal', async () => {
+    const { AuthProfile, SheetsBackend, fakeLS } = loadAuth();
+
+    // Opting in without consent checkbox is rejected
+    const blocked = await AuthProfile.signUp({
+        username: 'public_vol',
+        password: 'pass1234',
+        researchOptIn: true,
+        consentAccepted: false
+    }, fakeLS);
+    assert.equal(blocked.ok, false);
+    assert.match(blocked.error, /consent/i);
+
+    // Opting in with consent auto-assigns PUB-XXXXXX, records ISO timestamp, and enables telemetry
+    const joined = await AuthProfile.signUp({
+        username: 'public_vol',
+        password: 'pass1234',
+        nickname: 'Aarav',
+        researchOptIn: true,
+        consentAccepted: true
+    }, fakeLS);
+    assert.equal(joined.ok, true);
+    assert.match(joined.session.participantId, /^PUB-[A-Z0-9]{6}$/);
+    assert.ok(joined.session.consentAcceptedAt);
+    assert.equal(AuthProfile.isOpenResearchId(joined.session.participantId), true);
+    assert.equal(AuthProfile.isStudyAId(joined.session.participantId), false);
+    assert.equal(SheetsBackend.loadConfig(fakeLS).logTelemetry, true);
+
+    // Voluntary withdrawal disables telemetry and clears consent + auto PUB ID
+    const withdrew = await AuthProfile.updateProfile({ researchOptIn: false }, fakeLS);
+    assert.equal(withdrew.ok, true);
+    assert.equal(withdrew.session.participantId, '');
+    assert.equal(withdrew.session.consentAcceptedAt, '');
+    assert.equal(SheetsBackend.loadConfig(fakeLS).logTelemetry, false);
+});

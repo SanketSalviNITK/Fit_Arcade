@@ -31,6 +31,22 @@
         return String(u || '').trim().toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 20);
     }
 
+    function generateOpenParticipantId() {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let id = 'PUB-';
+        for (let i = 0; i < 6; i++) id += chars[Math.floor(Math.random() * chars.length)];
+        return id;
+    }
+
+    function isOpenResearchId(pid) {
+        return /^PUB-/i.test(String(pid || '').trim());
+    }
+
+    function isStudyAId(pid) {
+        const s = String(pid || '').trim();
+        return !!s && !isOpenResearchId(s);
+    }
+
     function getAvatarSpec(id) {
         return AVATARS.find((a) => a.id === id) || AVATARS[0];
     }
@@ -183,6 +199,9 @@
         PBKDF2_ITERATIONS,
         PBKDF2_ALGO,
         cleanUsername,
+        generateOpenParticipantId,
+        isOpenResearchId,
+        isStudyAId,
         getAvatarSpec,
         generateSalt,
         hashPassword,
@@ -195,6 +214,12 @@
             if (uname.length < 3) return { ok: false, error: 'Username must be at least 3 characters (letters, numbers, _).' };
             if (password.length < 4) return { ok: false, error: 'Password / PIN must be at least 4 characters.' };
 
+            const researchOptIn = !!(fields && fields.researchOptIn);
+            const consentAccepted = !!(fields && fields.consentAccepted);
+            if (researchOptIn && !consentAccepted) {
+                return { ok: false, error: 'Please confirm the informed consent & 18+ checkbox to join Open Research.' };
+            }
+
             let derived;
             try {
                 derived = await hashPassword(uname, password);
@@ -206,7 +231,11 @@
             const nickname = String((fields && fields.nickname) || uname).trim().slice(0, 32) || uname;
             const avatar = getAvatarSpec(fields && fields.avatar).id;
             const goal = GOALS.includes(fields && fields.goal) ? fields.goal : GOALS[0];
-            const participantId = String((fields && fields.participantId) || '').trim().slice(0, 48);
+            let participantId = String((fields && fields.participantId) || '').trim().slice(0, 48);
+            if (researchOptIn && !participantId) {
+                participantId = generateOpenParticipantId();
+            }
+            const consentAcceptedAt = (researchOptIn || consentAccepted) ? new Date().toISOString() : '';
 
             const baseCfg = (typeof SheetsBackend !== 'undefined') ? SheetsBackend.loadConfig(ls) : { playerId: 'FA-' + Math.random().toString(36).slice(2, 8).toUpperCase() };
             const localProf = (typeof SheetsBackend !== 'undefined') ? SheetsBackend.collectLocalProfile(baseCfg) : {};
@@ -219,7 +248,8 @@
                 nickname,
                 avatar,
                 goal,
-                participantId
+                participantId,
+                consentAcceptedAt
             });
 
             let mode = 'local';
@@ -246,15 +276,28 @@
                     avatar,
                     goal,
                     participantId,
+                    consentAcceptedAt,
                     createdAt: new Date().toISOString()
                 };
                 saveLocalAccounts(accounts, ls);
             }
 
-            const session = { signedIn: true, playerId: payload.playerId, username: uname, nickname, avatar, goal, participantId, mode };
+            const session = {
+                signedIn: true,
+                playerId: payload.playerId,
+                username: uname,
+                nickname,
+                avatar,
+                goal,
+                participantId,
+                consentAcceptedAt,
+                mode
+            };
             saveSession(session, ls);
             if (typeof SheetsBackend !== 'undefined') {
-                SheetsBackend.saveConfig({ playerId: session.playerId, nickname, participantId }, ls);
+                const cfgPatch = { playerId: session.playerId, nickname, participantId };
+                if (researchOptIn) cfgPatch.logTelemetry = true;
+                SheetsBackend.saveConfig(cfgPatch, ls);
             }
             return { ok: true, session };
         },
@@ -296,10 +339,13 @@
                         avatar: getAvatarSpec(rp.avatar).id,
                         goal: rp.goal || GOALS[0],
                         participantId: rp.participantId || '',
+                        consentAcceptedAt: rp.consentAcceptedAt || '',
                         mode: 'sheets'
                     };
                     saveSession(session, ls);
-                    SheetsBackend.saveConfig({ playerId: session.playerId, nickname: session.nickname, participantId: session.participantId }, ls);
+                    const cfgSync = { playerId: session.playerId, nickname: session.nickname, participantId: session.participantId };
+                    if (session.consentAcceptedAt) cfgSync.logTelemetry = true;
+                    SheetsBackend.saveConfig(cfgSync, ls);
                     applyRemoteData(remote, ls);
                     return { ok: true, session, remote };
                 } catch (err) {
@@ -338,11 +384,14 @@
                 avatar: getAvatarSpec(acc.avatar).id,
                 goal: acc.goal || GOALS[0],
                 participantId: acc.participantId || '',
+                consentAcceptedAt: acc.consentAcceptedAt || '',
                 mode: 'local'
             };
             saveSession(session, ls);
             if (typeof SheetsBackend !== 'undefined') {
-                SheetsBackend.saveConfig({ playerId: session.playerId, nickname: session.nickname, participantId: session.participantId }, ls);
+                const cfgSync = { playerId: session.playerId, nickname: session.nickname, participantId: session.participantId };
+                if (session.consentAcceptedAt) cfgSync.logTelemetry = true;
+                SheetsBackend.saveConfig(cfgSync, ls);
             }
             return { ok: true, session };
         },
@@ -351,24 +400,51 @@
             const ls = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
             const cur = getSession(ls);
             if (!cur) return { ok: false, error: 'Not signed in.' };
+
+            let participantId = String(patch.participantId !== undefined ? patch.participantId : cur.participantId).trim().slice(0, 48);
+            let consentAcceptedAt = cur.consentAcceptedAt || '';
+            let logTelemetryPatch;
+
+            if (patch.researchOptIn === true) {
+                if (!patch.consentAccepted && !consentAcceptedAt) {
+                    return { ok: false, error: 'Please confirm the informed consent & 18+ checkbox to join Open Research.' };
+                }
+                if (!participantId) participantId = generateOpenParticipantId();
+                if (!consentAcceptedAt) consentAcceptedAt = new Date().toISOString();
+                logTelemetryPatch = true;
+            } else if (patch.researchOptIn === false) {
+                consentAcceptedAt = '';
+                if (isOpenResearchId(participantId) && (patch.participantId === undefined || patch.participantId === cur.participantId)) {
+                    participantId = '';
+                }
+                logTelemetryPatch = false;
+            }
+
             const next = Object.assign({}, cur, {
                 nickname: String(patch.nickname || cur.nickname).trim().slice(0, 32) || cur.username,
                 avatar: getAvatarSpec(patch.avatar || cur.avatar).id,
                 goal: GOALS.includes(patch.goal) ? patch.goal : cur.goal,
-                participantId: String(patch.participantId !== undefined ? patch.participantId : cur.participantId).trim().slice(0, 48)
+                participantId,
+                consentAcceptedAt
             });
             saveSession(next, ls);
 
             const accounts = loadLocalAccounts(ls);
             if (accounts[next.username]) {
                 accounts[next.username] = Object.assign(accounts[next.username], {
-                    nickname: next.nickname, avatar: next.avatar, goal: next.goal, participantId: next.participantId
+                    nickname: next.nickname,
+                    avatar: next.avatar,
+                    goal: next.goal,
+                    participantId: next.participantId,
+                    consentAcceptedAt: next.consentAcceptedAt
                 });
                 saveLocalAccounts(accounts, ls);
             }
 
             if (typeof SheetsBackend !== 'undefined') {
-                SheetsBackend.saveConfig({ playerId: next.playerId, nickname: next.nickname, participantId: next.participantId }, ls);
+                const cfgPatch = { playerId: next.playerId, nickname: next.nickname, participantId: next.participantId };
+                if (typeof logTelemetryPatch === 'boolean') cfgPatch.logTelemetry = logTelemetryPatch;
+                SheetsBackend.saveConfig(cfgPatch, ls);
                 if (SheetsBackend.isConfigured(ls)) {
                     try { await SheetsBackend.syncNow(ls); } catch (_) {}
                 }

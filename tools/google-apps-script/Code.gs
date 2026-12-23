@@ -23,7 +23,7 @@ var SCHEMAS = {
   Players: [
     'playerId', 'nickname', 'participantId', 'age', 'restHR', 'fitnessLevel',
     'xp', 'level', 'streak', 'storyUnlocked', 'storyCompleted', 'storyStarsJson', 'updatedAt',
-    'username', 'passHash', 'avatar', 'goal', 'achievementsJson', 'passSalt'
+    'username', 'passHash', 'avatar', 'goal', 'achievementsJson', 'passSalt', 'consentAcceptedAt'
   ],
   Workouts: [
     'timestamp', 'playerId', 'nickname', 'participantId', 'mode', 'program',
@@ -235,7 +235,8 @@ function _signupPlayer(d) {
     _safeStr(d.avatar || 'nova_arcane', 32),
     _safeStr(d.goal || 'Full-Body Fitness', 48),
     _safeStr(d.achievementsJson || '{}', 800),
-    ps
+    ps,
+    _safeStr(d.consentAcceptedAt || '', 40)
   ];
   sh.appendRow(newRow);
   return _readProfile(pid);
@@ -311,7 +312,8 @@ function _upsertPlayer(d) {
     _safeStr(d.avatar || (existing && existing[15]) || 'nova_arcane', 32),
     _safeStr(d.goal || (existing && existing[16]) || 'Full-Body Fitness', 48),
     _safeStr(d.achievementsJson || (existing && existing[17]) || '{}', 800),
-    String(d.passSalt || (existing && existing[18]) || '').trim().toLowerCase().slice(0, 32)
+    String(d.passSalt || (existing && existing[18]) || '').trim().toLowerCase().slice(0, 32),
+    _safeStr(d.consentAcceptedAt != null ? d.consentAcceptedAt : (existing && existing[19]) || '', 40)
   ];
 
   if (rowIdx > 0) sh.getRange(rowIdx, 1, 1, newRow.length).setValues([newRow]);
@@ -440,7 +442,8 @@ function _readProfile(pid) {
         username: String(pRows[r][13] || ''),
         avatar: String(pRows[r][15] || 'nova_arcane'),
         goal: String(pRows[r][16] || 'Full-Body Fitness'),
-        achievementsJson: String(pRows[r][17] || '{}')
+        achievementsJson: String(pRows[r][17] || '{}'),
+        consentAcceptedAt: String(pRows[r][19] || '')
       };
       break;
     }
@@ -502,135 +505,6 @@ function _readCommunityGames(statusFilter, authorFilter) {
     out.push(g);
   }
   return out;
-}
-
-function _readAdminOverview() {
-  var pRows = _getSheet('Players').getDataRange().getValues();
-  var wRows = _getSheet('Workouts').getDataRange().getValues();
-  var hRows = _getSheet('HighScores').getDataRange().getValues();
-  var cGames = _readCommunityGames('all', '');
-  var rRows = _getSheet('GameRatings').getDataRange().getValues();
-
-  // Map developer submissions by username
-  var devSubs = {};
-  for (var ci = 0; ci < cGames.length; ci++) {
-    var u = _cleanUsername(cGames[ci].authorUsername);
-    if (!devSubs[u]) devSubs[u] = { submitted: 0, approved: 0, plays: 0 };
-    devSubs[u].submitted += 1;
-    if (cGames[ci].status === 'approved') devSubs[u].approved += 1;
-    devSubs[u].plays += cGames[ci].plays || 0;
-  }
-
-  // Aggregate workouts by playerId
-  var wByPlayer = {};
-  var totalSessions = 0;
-  var totalRepsAll = 0;
-  for (var wi = 1; wi < wRows.length; wi++) {
-    var pid = String(wRows[wi][1] || '');
-    if (!pid) continue;
-    totalSessions++;
-    var reps = Number(wRows[wi][8]) || 0;
-    var kcal = Number(wRows[wi][10]) || 0;
-    var avgHR = Number(wRows[wi][11]) || 0;
-    var peakHR = Number(wRows[wi][12]) || 0;
-    totalRepsAll += reps;
-    if (!wByPlayer[pid]) wByPlayer[pid] = { sessions: 0, reps: 0, kcal: 0, hrSum: 0, hrCnt: 0, peakHR: 0, lastAt: '' };
-    wByPlayer[pid].sessions += 1;
-    wByPlayer[pid].reps += reps;
-    wByPlayer[pid].kcal += kcal;
-    if (avgHR > 0) { wByPlayer[pid].hrSum += avgHR; wByPlayer[pid].hrCnt += 1; }
-    if (peakHR > wByPlayer[pid].peakHR) wByPlayer[pid].peakHR = peakHR;
-    wByPlayer[pid].lastAt = String(wRows[wi][0] || wByPlayer[pid].lastAt);
-  }
-
-  // Build unified People (Developers + Study A Participants + Players) list
-  var people = [];
-  for (var pi = 1; pi < pRows.length; pi++) {
-    var pId = String(pRows[pi][0] || '');
-    if (!pId) continue;
-    var uname = _cleanUsername(pRows[pi][13]);
-    var partId = String(pRows[pi][2] || '').trim();
-    var ws = wByPlayer[pId] || { sessions: 0, reps: 0, kcal: 0, hrSum: 0, hrCnt: 0, peakHR: 0, lastAt: '' };
-    var ds = devSubs[uname] || { submitted: 0, approved: 0, plays: 0 };
-    var roles = [];
-    if (ds.submitted > 0) roles.push('developer');
-    if (partId) roles.push('study_a');
-    if (!roles.length) roles.push('player');
-    people.push({
-      playerId: pId,
-      username: uname,
-      nickname: String(pRows[pi][1] || uname || pId),
-      participantId: partId,
-      roles: roles,
-      xp: Number(pRows[pi][6]) || 0,
-      level: Number(pRows[pi][7]) || 1,
-      streak: Number(pRows[pi][8]) || 0,
-      sessions: ws.sessions,
-      reps: ws.reps,
-      kcal: Math.round(ws.kcal),
-      avgHR: ws.hrCnt > 0 ? Math.round(ws.hrSum / ws.hrCnt) : 0,
-      peakHR: Math.round(ws.peakHR),
-      gamesSubmitted: ds.submitted,
-      gamesApproved: ds.approved,
-      developerPlays: ds.plays,
-      updatedAt: String(pRows[pi][12] || ws.lastAt || '')
-    });
-  }
-
-  // Aggregate per-game performance (plays, ratings, hands-free rate, top score)
-  var gameMap = {};
-  function ensureGame(id, title, author, isComm) {
-    if (!gameMap[id]) {
-      gameMap[id] = { gameId: id, title: title || id, author: author || 'FIT-ARCADE Official', community: !!isComm, plays: 0, ratingSum: 0, ratingCount: 0, avgRating: 0, handsFreeRatings: 0, topScore: 0 };
-    }
-    return gameMap[id];
-  }
-  for (var gi = 0; gi < cGames.length; gi++) {
-    var cg = ensureGame(cGames[gi].gameId, cGames[gi].title, '@' + cGames[gi].authorUsername, true);
-    cg.plays = cGames[gi].plays || 0;
-    cg.status = cGames[gi].status;
-  }
-  for (var hi = 1; hi < hRows.length; hi++) {
-    var gf = String(hRows[hi][2] || '');
-    if (!gf) continue;
-    var gg = ensureGame(gf, String(hRows[hi][3] || gf), 'FIT-ARCADE Official', gf.indexOf('community:') === 0);
-    var sc = Number(hRows[hi][4]) || 0;
-    if (sc > gg.topScore) gg.topScore = sc;
-  }
-  var totalRatings = 0;
-  var totalStars = 0;
-  var totalHandsFree = 0;
-  for (var ri = 1; ri < rRows.length; ri++) {
-    var rk = String(rRows[ri][1] || '');
-    var st = Number(rRows[ri][4]) || 0;
-    var im = String(rRows[ri][7] || 'click');
-    if (!rk || st < 1) continue;
-    totalRatings++;
-    totalStars += st;
-    if (im === 'clap' || im === 'gesture') totalHandsFree++;
-    var rg = ensureGame(rk, rk, 'FIT-ARCADE Official', rk.indexOf('CG-') === 0 || rk.indexOf('community:') === 0);
-    rg.ratingSum += st;
-    rg.ratingCount += 1;
-    rg.avgRating = Math.round((rg.ratingSum / rg.ratingCount) * 10) / 10;
-    if (im === 'clap' || im === 'gesture') rg.handsFreeRatings += 1;
-  }
-
-  var games = Object.keys(gameMap).map(function (k) { return gameMap[k]; });
-  return {
-    summary: {
-      totalUsers: people.length,
-      developers: people.filter(function (x) { return x.roles.indexOf('developer') >= 0; }).length,
-      studyAParticipants: people.filter(function (x) { return x.roles.indexOf('study_a') >= 0; }).length,
-      totalSessions: totalSessions,
-      totalReps: totalRepsAll,
-      totalRatings: totalRatings,
-      overallAvgRating: totalRatings > 0 ? Math.round((totalStars / totalRatings) * 10) / 10 : 0,
-      handsFreeRatingPct: totalRatings > 0 ? Math.round((totalHandsFree / totalRatings) * 100) : 0
-    },
-    people: people,
-    games: games,
-    communityGames: cGames
-  };
 }
 
 function _submitCommunityGame(d) {
@@ -820,24 +694,27 @@ function _readAdminOverview() {
     wByPlayer[pid].lastAt = String(wRows[wi][0] || wByPlayer[pid].lastAt);
   }
 
-  // Build unified People (Developers + Study A Participants + Players) list
+  // Build unified People (Developers + Study A + Open Research + Players) list
   var people = [];
   for (var pi = 1; pi < pRows.length; pi++) {
     var pId = String(pRows[pi][0] || '');
     if (!pId) continue;
     var uname = _cleanUsername(pRows[pi][13]);
     var partId = String(pRows[pi][2] || '').trim();
+    var consentAt = String(pRows[pi][19] || '').trim();
     var ws = wByPlayer[pId] || { sessions: 0, reps: 0, kcal: 0, hrSum: 0, hrCnt: 0, peakHR: 0, lastAt: '' };
     var ds = devSubs[uname] || { submitted: 0, approved: 0, plays: 0 };
     var roles = [];
     if (ds.submitted > 0) roles.push('developer');
-    if (partId) roles.push('study_a');
+    if (/^PUB-/i.test(partId)) roles.push('open_research');
+    else if (partId) roles.push('study_a');
     if (!roles.length) roles.push('player');
     people.push({
       playerId: pId,
       username: uname,
       nickname: String(pRows[pi][1] || uname || pId),
       participantId: partId,
+      consentAcceptedAt: consentAt,
       roles: roles,
       xp: Number(pRows[pi][6]) || 0,
       level: Number(pRows[pi][7]) || 1,
@@ -898,6 +775,7 @@ function _readAdminOverview() {
       totalUsers: people.length,
       developers: people.filter(function (x) { return x.roles.indexOf('developer') >= 0; }).length,
       studyAParticipants: people.filter(function (x) { return x.roles.indexOf('study_a') >= 0; }).length,
+      openResearchParticipants: people.filter(function (x) { return x.roles.indexOf('open_research') >= 0; }).length,
       totalSessions: totalSessions,
       totalReps: totalRepsAll,
       totalRatings: totalRatings,
